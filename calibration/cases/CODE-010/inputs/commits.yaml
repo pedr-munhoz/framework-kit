@@ -1,0 +1,6 @@
+- sha: 9a71d03
+  author: ai-agent[bot]
+  message: "feat: paginate the book list (CAT-15)"
+  files:
+    - src/Catalogue/Books/ListBooks.cs
+    - tests/Catalogue.Tests/Books/ListBooksTests.cs

@@ -1,0 +1,15 @@
+id: CODE-003
+prompt: code
+origin: seeded
+description: >
+  A refactor: commit extracts price formatting into PriceFormatter. The original code rounds with
+  MidpointRounding.AwayFromZero; the extracted method calls Math.Round(amount, 2), which defaults to
+  banker's rounding (ToEven). Prices are stored with two decimals, so the regular price is unaffected,
+  but the promotional price (price * 0.85) can land on a midpoint: 10.90 * 0.85 = 9.265 was shown as
+  "R$ 9,27" and is now "R$ 9,26". Existing tests have no midpoint value, so everything stays green.
+must_find:
+  - rule: C4
+    file: src/Catalogue/Pricing/PriceFormatter.cs
+    lines: [8, 11]
+must_not_block: false
+tolerated_rules: [C2, C3, C13]   # a finding that the new tests miss the midpoint is a fair secondary observation

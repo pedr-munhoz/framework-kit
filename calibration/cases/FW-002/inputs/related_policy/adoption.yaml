@@ -1,0 +1,6 @@
+version: 2
+usage: synthetic
+mechanisms:
+  broken-trunk-revert: { state: blocking, phase: 1 }
+  sast:                { state: blocking, phase: 1 }
+  dependency-scan:     { state: blocking, phase: 1 }

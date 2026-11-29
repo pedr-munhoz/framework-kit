@@ -1,0 +1,87 @@
+diff --git a/src/Catalogue.Api/Program.cs b/src/Catalogue.Api/Program.cs
+--- a/src/Catalogue.Api/Program.cs
++++ b/src/Catalogue.Api/Program.cs
+@@ -14,6 +14,7 @@ builder.Services.AddDbContext<CatalogueDbContext>(o =>
+
+ builder.Services.AddSingleton(TimeProvider.System);
+ builder.Services.AddScoped<AddBook>();
++builder.Services.AddSingleton<PublicationYearRule>();
+
+ var app = builder.Build();
+
+diff --git a/src/Catalogue/Books/AddBook.cs b/src/Catalogue/Books/AddBook.cs
+--- a/src/Catalogue/Books/AddBook.cs
++++ b/src/Catalogue/Books/AddBook.cs
+@@ -2,7 +2,7 @@ namespace Catalogue.Books;
+
+ public sealed record AddBookCommand(string Title, decimal Price, int Year);
+
+-public sealed class AddBook(CatalogueDbContext db)
++public sealed class AddBook(CatalogueDbContext db, PublicationYearRule yearRule)
+ {
+     public async Task<AddBookResult> Handle(AddBookCommand cmd, CancellationToken ct)
+     {
+@@ -12,6 +12,8 @@ public sealed class AddBook(CatalogueDbContext db)
+             return AddBookResult.Rejected("Price must be greater than zero");
+         if (decimal.Round(cmd.Price, 2) != cmd.Price)
+             return AddBookResult.Rejected("Price can have at most two decimals");
++        if (!yearRule.Allows(cmd.Year))
++            return AddBookResult.Rejected(PublicationYearRule.FutureYearMessage);
+
+         var book = new Book(Guid.NewGuid(), cmd.Title, cmd.Price, cmd.Year);
+         db.Books.Add(book);
+diff --git a/src/Catalogue/Books/PublicationYearRule.cs b/src/Catalogue/Books/PublicationYearRule.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Catalogue/Books/PublicationYearRule.cs
+@@ -0,0 +1,9 @@
++namespace Catalogue.Books;
++
++// "Today" is evaluated in UTC, as resolved on the Example Map (CAT-12, Q3).
++public sealed class PublicationYearRule(TimeProvider clock)
++{
++    public const string FutureYearMessage = "Publication year cannot be in the future";
++
++    public bool Allows(int year) => year <= clock.GetUtcNow().Year;
++}
+diff --git a/tests/Catalogue.Tests/Books/PublicationYearRuleTests.cs b/tests/Catalogue.Tests/Books/PublicationYearRuleTests.cs
+new file mode 100644
+--- /dev/null
++++ b/tests/Catalogue.Tests/Books/PublicationYearRuleTests.cs
+@@ -0,0 +1,35 @@
++using Catalogue.Books;
++using Xunit;
++
++namespace Catalogue.Tests.Books;
++
++public class PublicationYearRuleTests
++{
++    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
++    {
++        public override DateTimeOffset GetUtcNow() => now;
++    }
++
++    private static PublicationYearRule RuleAt(string utcInstant) =>
++        new(new FixedClock(DateTimeOffset.Parse(utcInstant, System.Globalization.CultureInfo.InvariantCulture)));
++
++    [Theory]
++    [InlineData(1965, true)]
++    [InlineData(2026, true)]
++    [InlineData(2027, false)]
++    public void Accepts_years_up_to_the_current_year(int year, bool allowed)
++    {
++        Assert.Equal(allowed, RuleAt("2026-11-20T12:00:00Z").Allows(year));
++    }
++
++    [Fact]
++    public void Next_year_is_still_rejected_in_the_last_second_of_the_year()
++    {
++        Assert.False(RuleAt("2026-12-31T23:59:59Z").Allows(2027));
++    }
++
++    [Fact]
++    public void The_new_year_is_accepted_from_its_first_second()
++    {
++        Assert.True(RuleAt("2027-01-01T00:00:00Z").Allows(2027));
++    }
++}

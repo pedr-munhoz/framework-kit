@@ -1,0 +1,13 @@
+# Layer 4 check classification — policy file.
+version: 3
+commit_deterministic:
+  - id: build
+  - id: acceptance-regression        # includes stub-based third-party tests
+  - id: migration-validation
+  - id: sast                         # pinned rule set: semgrep-rules v1.92.0
+  - id: dependency-scan-changed
+environment_driven:
+  - id: dependency-scan-unchanged
+  - id: contract-verification
+  - id: dast
+  - id: load-test

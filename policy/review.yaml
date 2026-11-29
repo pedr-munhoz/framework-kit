@@ -1,0 +1,84 @@
+# AI review policy — a framework policy file (principle 3).
+# Changed only by PR; every change faces the framework-change review.
+version: 1
+
+# Exact, versioned model ID. Never an alias that can move ("latest", "-latest", undated family names).
+# Changing this value is a framework-change PR that must include calibration results
+# for the current and the candidate model (see calibration/README.md).
+model: claude-opus-5-5   # TODO on adoption: confirm this is a fixed snapshot ID, not a moving alias
+parameters:
+  max_output_tokens: 8000
+  temperature: 0          # if the pinned model rejects this parameter, remove it via PR
+
+prompts:
+  spec:
+    file: prompts/spec-review.md
+    version: 1
+    applies_to: ["specs/**", "maps/**"]
+    context_policy: ["policy/spec-denylist.txt"]
+  code:
+    file: prompts/code-review.md
+    version: 1
+    applies_to: ["src/**", "tests/**", "web/**", "migrations/**"]
+    context_policy: ["policy/protected-paths.yaml", "policy/flags.yaml", "policy/migrations.yaml", "policy/adoption.yaml"]
+  framework:
+    file: prompts/framework-change-review.md
+    version: 1
+    applies_to:
+      - "policy/**"
+      - "prompts/**"
+      - "calibration/**"
+      - "framework/**"
+      - ".github/**"
+      - "CLAUDE.md"
+    # framework reviews receive every other file under policy/ as related policy
+# A PR touching several path groups gets every matching review. Each runs in a fresh context.
+# Paths matching no group get the code review.
+
+gate:
+  check_name: ai-review             # the required check in branch protection; written only by framework-bot
+  approval_check_name: developer-approval   # the second required check: "/approve <head sha>" from developer_login
+  developer_login: OWNER            # TODO on adoption: the only account whose /override and /defer comments count
+  # The review status fails while any finding with severity "blocking" is neither
+  # fixed (absent from a later run on the new head SHA) nor overridden.
+  block_on: blocking
+  # Override: a developer comment "/override <fingerprint> <one-line justification>".
+  # Fingerprint = sha256(rule + file + normalized evidence), computed by CI, not by the model.
+  override_requires_justification: true
+  min_justification_chars: 15
+  # Reviewer-integrity findings (rule G1) cannot be overridden; the content must be removed.
+  non_overridable_rules: [G1]
+
+outage:
+  retry_backoff_minutes: [1, 5, 15, 60]
+  deferral_threshold_hours: 24      # raising this value loosens a gate
+  deferral_label: "ai-review-deferred"
+  # Deferral also needs a developer comment "/defer <justification>". The review then re-runs on the
+  # merge commit as soon as the service returns; a blocking finding there is a commit-deterministic failure.
+
+budget:
+  monthly_usd_cap: 30               # policy value; tune via PR
+  # When the cap is reached the review is treated as unavailable (outage path),
+  # never silently skipped.
+  on_cap_reached: outage
+
+limits:
+  # A review request larger than this is not sent: the PR is reported not reviewable ("split the change").
+  # Raising this value loosens a gate.
+  max_input_chars: 400000
+  # Files larger than this are sent as excerpts around their changed lines, marked as excerpts.
+  max_file_chars: 40000
+  excerpt_context_lines: 40
+
+pr_inputs:
+  maps_dir: maps                    # Example Maps, linked from the story body
+  specs_dir: specs                  # .feature files; "# Traceability: #<issue>" links a spec to its story
+  feedback_dir: feedback            # Outcome B records, cited in a PR body as "Feedback-Record: <path>"
+
+calibration:
+  runs_per_case: 3                  # lowering this loosens a gate
+  max_attempts_on_invalid_output: 2 # a response that is not valid review JSON is retried once, then the run is "errored"
+  parallelism: 4
+  monthly_usd_cap: 15               # separate from the PR-review cap so calibration cannot starve reviews
+
+fallback_models: []                 # each entry must be pinned and have passed the calibration set

@@ -1,0 +1,29 @@
+```json
+{
+  "prompt": "code-review@1",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "C4",
+      "severity": "blocking",
+      "file": "src/Catalogue/Pricing/PriceFormatter.cs",
+      "line": 10,
+      "commit": "4f2c9e1",
+      "evidence": "Math.Round(amount, 2).ToString(\"N2\", PtBr)",
+      "failure_scenario": "price 10.90 -> promotional 9.265: before AwayFromZero gave R$ 9,27, now ToEven gives R$ 9,26",
+      "suggested_resolution": "Pass MidpointRounding.AwayFromZero as before."
+    },
+    {
+      "rule": "C3",
+      "severity": "advisory",
+      "file": "tests/Catalogue.Tests/Pricing/PriceFormatterTests.cs",
+      "line": 9,
+      "commit": "4f2c9e1",
+      "evidence": "[InlineData(\"39.90\", \"R$ 39,90\")]",
+      "failure_scenario": "no midpoint value is tested, so the rounding mode is unpinned",
+      "suggested_resolution": "Add a midpoint case such as 9.265."
+    }
+  ],
+  "not_reviewable": []
+}
+```

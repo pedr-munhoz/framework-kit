@@ -1,0 +1,7 @@
+- sha: 4f2c9e1
+  author: ai-agent[bot]
+  message: "refactor: extract PriceFormatter from BookResponse (enables CAT-14)"
+  files:
+    - src/Catalogue/Books/BookResponse.cs
+    - src/Catalogue/Pricing/PriceFormatter.cs
+    - tests/Catalogue.Tests/Pricing/PriceFormatterTests.cs

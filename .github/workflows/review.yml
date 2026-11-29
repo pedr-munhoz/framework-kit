@@ -1,0 +1,127 @@
+# Reusable workflow: the required AI review (framework kit check logic).
+# Called from a project repository; see template/.github/workflows/ai-review.yml.
+#
+# What it does, by event (decided in C#, `fk review-event`):
+#   pull_request opened/synchronize/reopened/edited/ready_for_review → publish "developer-approval"
+#       (a new head starts unapproved), then run the reviews for the PR head
+#   pull_request labeled/unlabeled, issue_comment with /override or /defer → re-evaluate, no model call
+#   issue_comment with /approve <sha> or /unapprove → re-evaluate "developer-approval", no model call
+#   push to the default branch → post-merge re-review when the merged PR had a deferred review
+#   schedule → retry reviews that could not reach a verdict (service unavailable): open PRs, and
+#       post-merge reviews of deferred PRs that merged while the service was still down
+#
+# Guarantees:
+#   - Policy and prompts are read from the PR's BASE commit: a PR cannot weaken its own review.
+#   - The repository checkout is data only. The only code executed is the kit's `fk`, built from the
+#     kit repository at the pinned tag.
+#   - The result is a check run written by the framework-bot GitHub App; nobody can edit its findings.
+#   - Never runs with secrets for pull requests from forks.
+#
+# TODO on adoption: pin every third-party action below to a full commit SHA instead of a tag.
+
+name: ai-review
+
+on:
+  workflow_call:
+    inputs:
+      kit-ref:
+        type: string
+        required: true
+      kit-repository:
+        type: string
+        required: true
+      framework-bot-app-id:
+        description: "App ID of the framework-bot GitHub App (not secret)"
+        type: string
+        required: true
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+      FRAMEWORK_BOT_PRIVATE_KEY:
+        required: true
+    outputs:
+      exit-code:
+        value: ${{ jobs.review.outputs.exit-code }}
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      exit-code: ${{ steps.review.outputs.exit-code }}
+    steps:
+      - name: framework-bot token
+        id: bot
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.framework-bot-app-id }}
+          private-key: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
+
+      - name: Check out the repository (data only)
+        uses: actions/checkout@v5
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch pull request heads
+        working-directory: repo
+        run: git fetch --no-tags --quiet origin '+refs/pull/*/head:refs/remotes/origin/pr/*'
+
+      - name: Check out the framework kit tools at the pinned tag
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ inputs.kit-repository }}
+          ref: ${{ inputs.kit-ref }}
+          path: kit
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build fk
+        run: dotnet build kit/tools/src/FrameworkKit.Cli -c Release -o fk-bin
+
+      - name: Get the calibration report from this run, if any
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: calibration-report
+          path: calibration-report
+
+      - name: Review
+        id: review
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set +e
+          dotnet fk-bin/FrameworkKit.Cli.dll review-event \
+            --event-name "$GITHUB_EVENT_NAME" \
+            --event-path "$GITHUB_EVENT_PATH" \
+            --repo repo \
+            --repository "$GITHUB_REPOSITORY" \
+            --calibration-report calibration-report/report.md \
+            --out out
+          code=$?
+          echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+          # 0 passes, 1 blocked, 2 waiting on the service: the check run carries the gate.
+          # The job itself fails only on usage/configuration errors, so a broken setup is visible.
+          if [ "$code" -ge 64 ]; then exit "$code"; fi
+
+      - name: Keep the review record and override trail (Layer 6 input)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 400

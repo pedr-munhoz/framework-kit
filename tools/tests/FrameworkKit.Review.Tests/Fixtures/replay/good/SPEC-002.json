@@ -1,0 +1,17 @@
+{
+  "prompt": "spec-review@1",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "S3",
+      "severity": "blocking",
+      "file": "specs/catalogue/add_book.feature",
+      "line": 29,
+      "evidence": "Scenario: A book with the same ISBN as an existing book is rejected",
+      "explanation": "The Example Map has no ISBN rule; uniqueness and its message were invented.",
+      "map_reference": null,
+      "suggested_resolution": "Remove the scenario, or add the rule to the map through an Example Mapping session first."
+    }
+  ],
+  "not_reviewable": []
+}

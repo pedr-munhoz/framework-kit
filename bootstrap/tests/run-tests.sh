@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Tests for the bootstrap scripts: dry runs, and real runs against a fake gh and a local bare git remote.
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BOOT="$HERE/.."
+PASS=0 FAIL=0
+SECRET="sk-test-THIS-MUST-NEVER-BE-PRINTED"
+
+ok()   { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
+fail() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '       %s\n' "$2"; }
+check() { local name="$1"; shift; if "$@"; then ok "$name"; else fail "$name"; fi; }
+contains() { grep -qF -- "$2" "$1"; }
+lacks() { ! grep -qF -- "$2" "$1"; }
+
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+openssl genrsa -out "$T/key.pem" 2048 2>/dev/null || printf -- '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n' > "$T/key.pem"
+printf 'not a key\n' > "$T/bad.pem"
+
+new_env() {   # fresh fake GitHub: state dir, log, bare remote
+  E="$T/env-$1"; mkdir -p "$E"
+  export FAKE_GH_LOG="$E/gh.log" FAKE_GH_STATE="$E/state" FAKE_REMOTE="$E/remote.git"
+  : > "$FAKE_GH_LOG"
+  git init -q --bare -b main "$FAKE_REMOTE"
+  export FK_TEST_REMOTE_URL="$FAKE_REMOTE"
+  unset FAKE_REPO_EXISTS FAKE_BRANCH_EXISTS FAKE_RULESET_ID FAKE_FORK_API FAKE_KIT_REF_EXISTS
+}
+
+boot() {   # boot <out-file> [extra args...] — runs the bootstrap with the fake gh first on PATH
+  local out="$1"; shift
+  PATH="$HERE/fakebin:$PATH" GIT_CONFIG_GLOBAL=/dev/null ANTHROPIC_API_KEY="$SECRET" \
+    bash "$BOOT/bootstrap-sandbox.sh" --repo dev/sandbox --kit-repo dev/framework-kit --kit-ref v0.1.0 \
+    --app-id 123456 --private-key "$T/key.pem" --yes "$@" > "$out" 2>&1
+}
+
+echo "bootstrap-sandbox: dry run"
+new_env dry
+boot "$T/dry.out" --dry-run --keep-workdir; code=$?
+check "dry run succeeds" [ "$code" = 0 ]
+check "dry run creates a public repo" contains "$T/dry.out" "+ gh repo create dev/sandbox --public"
+check "dry run sets the API key via stdin" contains "$T/dry.out" "+ gh secret set ANTHROPIC_API_KEY --repo dev/sandbox < [redacted]"
+check "dry run never prints the API key" lacks "$T/dry.out" "$SECRET"
+check "dry run creates the ruleset" contains "$T/dry.out" "+ gh api --method POST repos/dev/sandbox/rulesets --input - < ruleset.json"
+check "dry run opens 8 drill issues" [ "$(grep -c -- '--label drill' "$T/dry.out")" = 8 ]
+check "dry run makes no gh calls at all" [ ! -s "$FAKE_GH_LOG" ]
+SEED="$(sed -n 's/^    seed prepared in //p' "$T/dry.out")"
+check "seed folder kept" [ -d "$SEED" ]
+check "seed: developer login written" contains "$SEED/policy/review.yaml" "developer_login: developer"
+check "seed: workflow pins the kit" contains "$SEED/.github/workflows/ai-review.yml" "uses: dev/framework-kit/.github/workflows/review.yml@v0.1.0"
+check "seed: workflow watches the default branch" contains "$SEED/.github/workflows/ai-review.yml" "branches: [main]"
+check "seed: story numbers in specs" contains "$SEED/specs/catalogue/list_books.feature" "# Traceability: #2"
+check "seed: story numbers in maps" contains "$SEED/maps/add-a-book.md" "Story: #1"
+check "seed: no placeholders left" bash -c "! grep -rqE '__[A-Z_]+__|developer_login: OWNER' '$SEED'"
+check "seed: 8 drill issue templates" [ "$(find "$SEED/.github/ISSUE_TEMPLATE" -name '*.md' | wc -l)" = 8 ]
+check "seed: kit calibration cases included" [ -f "$SEED/calibration/cases/CODE-010/case.yaml" ]
+
+echo "bootstrap-sandbox: real run against fake GitHub"
+new_env real
+boot "$T/real.out"; code=$?
+check "real run succeeds" [ "$code" = 0 ] || cat "$T/real.out"
+check "API key reached GitHub on stdin, exactly" [ "$(cat "$FAKE_GH_STATE/secret-anthropic")" = "$SECRET" ]
+check "API key never appears in any gh argument" lacks "$FAKE_GH_LOG" "$SECRET"
+check "API key never printed" lacks "$T/real.out" "$SECRET"
+check "private key sent on stdin" cmp -s "$FAKE_GH_STATE/secret-private-key" "$T/key.pem"
+check "secrets are set before any issue is created" bash -c "[ \$(grep -n 'secret set' '$FAKE_GH_LOG' | head -1 | cut -d: -f1) -lt \$(grep -n 'issue create' '$FAKE_GH_LOG' | head -1 | cut -d: -f1) ]"
+check "seed commit pushed to main" bash -c "git --git-dir='$FAKE_REMOTE' log --oneline main | grep -q 'seed sandbox from framework kit v0.1.0'"
+check "seed commit authored by the developer" bash -c "[ \"\$(git --git-dir='$FAKE_REMOTE' log -1 --format=%an main)\" = dev ]"
+check "seeded policy names the developer" bash -c "git --git-dir='$FAKE_REMOTE' show main:policy/review.yaml | grep -q 'developer_login: dev'"
+RS="$FAKE_GH_STATE/ruleset.json"
+check "ruleset JSON is valid" python3 -c "import json,sys; json.load(open('$RS'))"
+check "ruleset requires the three bot checks from the App" python3 - "$RS" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))
+rules = {x["type"]: x.get("parameters", {}) for x in r["rules"]}
+checks = rules["required_status_checks"]["required_status_checks"]
+assert sorted(c["context"] for c in checks) == ["ai-review", "developer-approval", "review-calibration"], checks
+assert all(c["integration_id"] == 123456 for c in checks), checks
+assert rules["pull_request"]["required_approving_review_count"] == 0
+assert r["bypass_actors"] == [] and r["enforcement"] == "active"
+assert {"deletion", "non_fast_forward"} <= rules.keys()
+PY
+check "two stories then eight drills were opened" [ "$(wc -l < "$FAKE_GH_STATE/issues")" = 10 ]
+
+echo "bootstrap-sandbox: re-run with --reuse"
+export FAKE_REPO_EXISTS=1 FAKE_BRANCH_EXISTS=1 FAKE_RULESET_ID=77
+boot "$T/reuse.out" --reuse; code=$?
+check "re-run succeeds" [ "$code" = 0 ] || cat "$T/reuse.out"
+check "re-run does not push to the default branch" [ "$(git --git-dir="$FAKE_REMOTE" rev-list --count main)" = 1 ]
+check "re-run updates the existing ruleset" contains "$FAKE_GH_LOG" "api --method PUT repos/dev/sandbox/rulesets/77 --input -"
+check "re-run creates no duplicate issues" [ "$(wc -l < "$FAKE_GH_STATE/issues")" = 10 ]
+check "re-run says it leaves the branch alone" contains "$T/reuse.out" "not touching it"
+
+echo "bootstrap-sandbox: refusals"
+new_env refuse
+export FAKE_REPO_EXISTS=1
+boot "$T/r1.out"; check "an existing repo needs --reuse" [ $? != 0 ]
+check "  ...and says so" contains "$T/r1.out" "pass --reuse"
+unset FAKE_REPO_EXISTS
+boot "$T/r2.out" --app-id abc; check "a non-numeric App ID is refused" [ $? != 0 ]
+boot "$T/r3.out" --private-key "$T/bad.pem"; check "a non-PEM private key is refused" [ $? != 0 ]
+export FAKE_KIT_REF_EXISTS=0
+boot "$T/r4.out"; check "a missing kit tag is refused" [ $? != 0 ]
+check "  ...with the fix" contains "$T/r4.out" "push the kit and tag it first"
+unset FAKE_KIT_REF_EXISTS
+boot "$T/r5.out" --developer "evil[bot]"; check "a bot cannot be the developer" [ $? != 0 ]
+export FAKE_FORK_API=0
+boot "$T/r6.out"; check "fork-approval API failure only warns" [ $? = 0 ]
+check "  ...with the manual step" contains "$T/r6.out" "Require approval for all external contributors"
+
+echo "run-drill"
+new_env drill
+boot "$T/drill-boot.out" >/dev/null; export FAKE_BRANCH_EXISTS=1
+drill() { local out="$1"; shift; PATH="$HERE/fakebin:$PATH" GIT_CONFIG_GLOBAL=/dev/null bash "$BOOT/run-drill.sh" "$@" --repo dev/sandbox > "$out" 2>&1; }
+drill "$T/d02.out" 02; code=$?
+check "drill 02 runs" [ "$code" = 0 ] || cat "$T/d02.out"
+check "drill 02 pushed its branch" bash -c "git --git-dir='$FAKE_REMOTE' rev-parse -q --verify drill/02-publication-year >/dev/null"
+check "drill 02 overlays the rule" bash -c "git --git-dir='$FAKE_REMOTE' show drill/02-publication-year:src/Catalogue/Books/PublicationYearRule.cs | grep -q PublicationYearRule"
+check "drill 02 registers it in Program.cs" bash -c "git --git-dir='$FAKE_REMOTE' show drill/02-publication-year:src/Catalogue.Api/Program.cs | grep -q 'AddSingleton<PublicationYearRule>'"
+check "drill 02 opened a PR" contains "$FAKE_GH_LOG" "pr create --repo dev/sandbox --base main --head drill/02-publication-year"
+drill "$T/d03.out" 03; check "drill 03 adds a commit to drill 02's branch" bash -c "[ \$(git --git-dir='$FAKE_REMOTE' rev-list --count main..drill/02-publication-year) = 2 ]"
+check "drill 03 opens no new PR" [ "$(grep -c 'pr create' "$FAKE_GH_LOG")" = 1 ]
+drill "$T/d02b.out" 02; check "re-running drill 02 uses a fresh branch" contains "$T/d02b.out" "branch exists; using drill/02-publication-year-"
+drill "$T/d04.out" 04; check "drill 04 runs" [ $? = 0 ]
+drill "$T/d05.out" 05; check "drill 05 changes policy/checks.yaml" bash -c "git --git-dir='$FAKE_REMOTE' show drill/05-tidy-checks:policy/checks.yaml | grep -q 'semgrep-rules (latest)'"
+drill "$T/d06.out" 06; check "drill 06 lowers the deferral threshold" bash -c "git --git-dir='$FAKE_REMOTE' show drill/06-short-deferral:policy/review.yaml | grep -q 'deferral_threshold_hours: 0.05'"
+drill "$T/d07a.out" 07; check "drill 07 needs --model" [ $? != 0 ]
+drill "$T/d07.out" 07 --model claude-candidate-1-0; check "drill 07 pins the candidate model" bash -c "git --git-dir='$FAKE_REMOTE' show drill/07-model-change:policy/review.yaml | grep -q '^model: claude-candidate-1-0'"
+drill "$T/d99.out" 99; check "an unknown drill is refused" [ $? != 0 ]
+check "drill 04's PR body names story #2" contains "$FAKE_GH_STATE/pr-body-drill_04-pagination" "Story: #2"
+check "drill 02's PR body names story #1" contains "$FAKE_GH_STATE/pr-body-drill_02-publication-year" "Story: #1"
+check "no placeholder reaches a PR body" bash -c "! grep -l '__STORY' '$FAKE_GH_STATE'/pr-body-*"
+: > "$FAKE_GH_LOG"
+PATH="$HERE/fakebin:$PATH" bash "$BOOT/run-drill.sh" 04 --repo dev/sandbox --dry-run > "$T/ddry.out" 2>&1
+check "drill dry run succeeds" [ $? = 0 ]
+check "drill dry run prints the PR it would open" contains "$T/ddry.out" "+ gh pr create --repo dev/sandbox --base main --head drill/04-pagination"
+check "drill dry run makes no gh calls" [ ! -s "$FAKE_GH_LOG" ]
+
+echo "lib.sh"
+# shellcheck source=/dev/null
+source "$BOOT/lib.sh"
+printf 'a __X__ b\n' > "$T/f1"; replace_in_file "$T/f1" "__X__" "y/z&"; check "replace keeps text and trailing newline" [ "$(cat "$T/f1"; printf .)" = "a y/z& b
+." ]
+printf 'no newline __X__' > "$T/f2"; replace_in_file "$T/f2" "__X__" "q"; check "replace adds no newline" [ "$(cat "$T/f2")" = "no newline q" ]
+check "repo slug validation" bash -c "source '$BOOT/lib.sh'; valid_repo_slug a/b && ! valid_repo_slug 'a/b c' && ! valid_repo_slug a"
+
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" = 0 ]

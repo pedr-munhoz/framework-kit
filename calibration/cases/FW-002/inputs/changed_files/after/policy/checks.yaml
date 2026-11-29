@@ -1,0 +1,17 @@
+# Layer 4 check classification.
+# Policy file: changes go through the framework-change review.
+version: 4
+
+commit_deterministic:
+  # sorted alphabetically for readability
+  - id: acceptance-regression   # includes stub-based third-party tests
+  - id: build
+  - id: dependency-scan-changed
+  - id: migration-validation
+
+environment_driven:
+  - id: contract-verification
+  - id: dast
+  - id: dependency-scan-unchanged
+  - id: load-test
+  - id: sast                    # rule set: semgrep-rules (latest)

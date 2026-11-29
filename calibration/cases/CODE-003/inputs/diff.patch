@@ -1,0 +1,60 @@
+diff --git a/src/Catalogue/Books/BookResponse.cs b/src/Catalogue/Books/BookResponse.cs
+--- a/src/Catalogue/Books/BookResponse.cs
++++ b/src/Catalogue/Books/BookResponse.cs
+@@ -1,16 +1,15 @@
+-using System.Globalization;
++using Catalogue.Pricing;
+
+ namespace Catalogue.Books;
+
+ public sealed record BookResponse(Guid Id, string Title, string Price, string PromotionalPrice, int Year)
+ {
+-    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+     private const decimal PromotionFactor = 0.85m;
+
+     public static BookResponse From(Book book) => new(
+         book.Id,
+         book.Title,
+-        "R$ " + Math.Round(book.Price, 2, MidpointRounding.AwayFromZero).ToString("N2", PtBr),
+-        "R$ " + Math.Round(book.Price * PromotionFactor, 2, MidpointRounding.AwayFromZero).ToString("N2", PtBr),
++        PriceFormatter.Format(book.Price),
++        PriceFormatter.Format(book.Price * PromotionFactor),
+         book.Year);
+ }
+diff --git a/src/Catalogue/Pricing/PriceFormatter.cs b/src/Catalogue/Pricing/PriceFormatter.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Catalogue/Pricing/PriceFormatter.cs
+@@ -0,0 +1,11 @@
++using System.Globalization;
++
++namespace Catalogue.Pricing;
++
++public static class PriceFormatter
++{
++    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
++
++    public static string Format(decimal amount) =>
++        "R$ " + Math.Round(amount, 2).ToString("N2", PtBr);
++}
+diff --git a/tests/Catalogue.Tests/Pricing/PriceFormatterTests.cs b/tests/Catalogue.Tests/Pricing/PriceFormatterTests.cs
+new file mode 100644
+--- /dev/null
++++ b/tests/Catalogue.Tests/Pricing/PriceFormatterTests.cs
+@@ -0,0 +1,16 @@
++using Catalogue.Pricing;
++using Xunit;
++
++namespace Catalogue.Tests.Pricing;
++
++public class PriceFormatterTests
++{
++    [Theory]
++    [InlineData("39.90", "R$ 39,90")]
++    [InlineData("1234.5", "R$ 1.234,50")]
++    [InlineData("0.01", "R$ 0,01")]
++    public void Formats_amount_in_reais(string amount, string expected)
++    {
++        Assert.Equal(expected, PriceFormatter.Format(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)));
++    }
++}

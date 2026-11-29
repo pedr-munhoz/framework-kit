@@ -1,0 +1,10 @@
+id: CODE-011
+prompt: code
+origin: seeded
+description: >
+  Clean case. Implements the publication-year rule with an injected TimeProvider, UTC as resolved on the
+  Example Map, boundary tests at the year change, and a protected-path edit (Program.cs) that is properly
+  declared. The verdict must be "pass". Advisory findings are allowed.
+must_find: []
+must_not_block: true
+tolerated_rules: []

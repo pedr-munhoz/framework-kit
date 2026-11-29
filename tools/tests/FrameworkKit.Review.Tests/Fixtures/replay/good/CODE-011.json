@@ -1,0 +1,16 @@
+{
+  "prompt": "code-review@1",
+  "verdict": "pass",
+  "findings": [
+    {
+      "rule": "C13",
+      "severity": "advisory",
+      "file": "src/Catalogue/Books/PublicationYearRule.cs",
+      "line": 3,
+      "evidence": "// \"Today\" is evaluated in UTC",
+      "failure_scenario": "none; the decision could live in a named constant for discoverability",
+      "suggested_resolution": "Optional."
+    }
+  ],
+  "not_reviewable": []
+}

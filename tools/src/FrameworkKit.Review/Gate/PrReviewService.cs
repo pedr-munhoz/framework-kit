@@ -1,0 +1,290 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FrameworkKit.Review.Calibration;
+using FrameworkKit.Review.Git;
+using FrameworkKit.Review.GitHub;
+using FrameworkKit.Review.Model;
+using FrameworkKit.Review.Output;
+using FrameworkKit.Review.Policy;
+using FrameworkKit.Review.Pr;
+using FrameworkKit.Review.Prompts;
+using FrameworkKit.Review.Routing;
+
+namespace FrameworkKit.Review.Gate;
+
+public sealed record GateOutcome(GateDecision Decision, ReviewRecord Record, string Markdown)
+{
+    /// <summary>0 passes (incl. deferred), 1 blocked, 2 waiting on an unavailable service.</summary>
+    public int ExitCode => Decision.State switch
+    {
+        GateState.Passed or GateState.Deferred => 0,
+        GateState.Blocked => 1,
+        _ => 2,
+    };
+}
+
+/// <summary>
+/// The PR review job. Policy and prompts are read from the PR's BASE commit, never from its head: a PR
+/// cannot weaken the review it is being reviewed by. (A PR that changes them gets the framework-change
+/// review and calibration instead.)
+/// </summary>
+public sealed class PrReviewService(
+    IGitHubApi github,
+    IModelClient model,
+    GitRepository git,
+    string repository,
+    Func<DateTimeOffset>? clock = null,
+    string? outDir = null,
+    bool publish = true)
+{
+    private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
+
+    /// <summary>Runs the reviews for the PR's current head and publishes the gate.</summary>
+    public async Task<GateOutcome> ReviewPullRequestAsync(int number, string? calibrationReport, CancellationToken ct)
+    {
+        var pr = await github.GetPullRequestAsync(number, ct);
+        EnsureSameRepository(pr);
+
+        var (policy, prompts) = LoadBaseConfiguration(pr.BaseSha);
+        var story = PrContext.StoryNumber(pr.Body) is { } s ? await github.GetIssueAsync(s, ct) : null;
+        var context = new PrContext(pr.Number, pr.Title, pr.Body, pr.Labels, pr.AuthorLogin, pr.BaseSha, pr.HeadSha, story);
+
+        var previous = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct))?.Text);
+        var record = await RunReviewsAsync(context, policy, prompts, previous, calibrationReport, $"pr{number}", ct);
+
+        return await DecideAndPublishAsync(pr, record, policy, ct);
+    }
+
+    /// <summary>Re-evaluates the gate from the stored record after a comment or label change. No model call.</summary>
+    public async Task<GateOutcome?> ReevaluateAsync(int number, CancellationToken ct)
+    {
+        var pr = await github.GetPullRequestAsync(number, ct);
+        EnsureSameRepository(pr);
+        var (policy, _) = LoadBaseConfiguration(pr.BaseSha);
+
+        var check = await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct);
+        var record = ReviewRecord.FromCheckText(check?.Text);
+        if (record is null || record.HeadSha != pr.HeadSha) return null; // the review for this head has not run yet
+
+        return await DecideAndPublishAsync(pr, record, policy, ct);
+    }
+
+    /// <summary>
+    /// Publishes the developer-approval check for the PR's current head. Reads only comments; never calls the
+    /// model. Runs on every push (a new head starts unapproved) and on /approve or /unapprove comments.
+    /// </summary>
+    public async Task<ApprovalDecision> EvaluateApprovalAsync(int number, CancellationToken ct)
+    {
+        var pr = await github.GetPullRequestAsync(number, ct);
+        EnsureSameRepository(pr);
+        var (policy, _) = LoadBaseConfiguration(pr.BaseSha);
+
+        var decision = Approval.Evaluate(await github.ListIssueCommentsAsync(number, ct), pr.HeadSha, policy.Gate);
+        if (publish)
+        {
+            await github.CreateCheckRunAsync(pr.HeadSha, policy.Gate.ApprovalCheckName,
+                decision.Approved ? CheckConclusion.Success : CheckConclusion.Failure,
+                decision.Title, decision.Summary, "", ct);
+        }
+        return decision;
+    }
+
+    /// <summary>Re-runs the review for every open PR whose latest review could not reach a verdict.</summary>
+    public async Task<IReadOnlyList<(int Number, GateOutcome Outcome)>> RetryErroredAsync(CancellationToken ct)
+    {
+        var results = new List<(int, GateOutcome)>();
+        foreach (var n in await github.ListOpenPullRequestsAsync(ct))
+        {
+            var pr = await github.GetPullRequestAsync(n, ct);
+            if (pr.HeadRepository != repository) continue;
+            var (policy, _) = LoadBaseConfiguration(pr.BaseSha);
+            var record = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct))?.Text);
+            if (record is { AnyErrored: true } && record.HeadSha == pr.HeadSha)
+                results.Add((n, await ReviewPullRequestAsync(n, null, ct)));
+        }
+        return results;
+    }
+
+    /// <summary>
+    /// Re-runs post-merge reviews that could not reach a verdict (the service was still unavailable at merge
+    /// time), for the most recent first-parent commits of <paramref name="branchRev"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Sha, GateOutcome Outcome)>> RetryErroredMergesAsync(string branchRev, int depth, CancellationToken ct)
+    {
+        var results = new List<(string, GateOutcome)>();
+        foreach (var sha in git.RecentCommits(branchRev, depth))
+        {
+            if (git.TryResolveCommit(sha + "^1") is not { } parent) continue;   // root commit: never a merge
+            var (policy, _) = LoadBaseConfiguration(parent);
+            var check = await github.GetLatestCheckRunAsync(sha, policy.Gate.CheckName + "-post-merge", ct);
+            var record = ReviewRecord.FromCheckText(check?.Text);
+            if (record is { AnyErrored: true } && await ReviewDeferredMergeAsync(sha, ct) is { } outcome)
+                results.Add((sha, outcome));
+        }
+        return results;
+    }
+
+    /// <summary>
+    /// Post-merge re-review for a commit whose PR merged with a deferred review. Publishes a separate check
+    /// on the merge commit; Layer 4 treats its failure as commit-deterministic (broken-trunk protocol).
+    /// Returns null when the commit did not come from a deferred PR.
+    /// </summary>
+    public async Task<GateOutcome?> ReviewDeferredMergeAsync(string mergeSha, CancellationToken ct)
+    {
+        var sha = git.ResolveCommit(mergeSha);
+        var parent = git.ResolveCommit(sha + "^1");
+        var (policy, prompts) = LoadBaseConfiguration(parent);
+
+        var prs = await github.ListPullRequestsForCommitAsync(sha, ct);
+        var deferredPr = prs.FirstOrDefault(p => p.Labels.Contains(policy.Gate.DeferralLabel, StringComparer.Ordinal));
+        if (deferredPr is null) return null;
+
+        var story = PrContext.StoryNumber(deferredPr.Body) is { } s ? await github.GetIssueAsync(s, ct) : null;
+        var context = new PrContext(deferredPr.Number, deferredPr.Title, deferredPr.Body, deferredPr.Labels,
+            deferredPr.AuthorLogin, parent, sha, story);
+        var checkName = policy.Gate.CheckName + "-post-merge";
+        var previous = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(sha, checkName, ct))?.Text);
+        var record = await RunReviewsAsync(context, policy, prompts, previous, null, $"merge-{sha[..7]}", ct);
+
+        // No overrides or deferral apply after merge: a blocking finding here must go back through Layers 2-4.
+        var noCommands = new CommandScan([], [], []);
+        var decision = GateEvaluator.Evaluate(record, noCommands, [], policy.Gate, _now(), allowDeferral: false);
+        var markdown = GateReport.Render(decision, record, policy.Gate.DeveloperLogin);
+        await WriteOutputs(record, decision, markdown);
+
+        if (publish)
+            await github.CreateCheckRunAsync(sha, checkName, Conclusion(decision), decision.Title, markdown, record.ToCheckText(), ct);
+        return new GateOutcome(decision, record, markdown);
+    }
+
+    // --- internals -----------------------------------------------------------------------
+
+    internal async Task<ReviewRecord> RunReviewsAsync(
+        PrContext context, ReviewPolicy policy, IReadOnlyDictionary<string, PromptFile> prompts,
+        ReviewRecord? previous, string? calibrationReport, string tracePrefix, CancellationToken ct)
+    {
+        var files = git.ChangedFiles(context.BaseSha, context.HeadSha);
+        var routed = PromptRouter.Route(files, policy);
+        var builder = new PrInputBuilder(git, policy);
+        var reviewer = new Reviewer(model, policy);
+
+        var reviews = new List<PromptReview>();
+        foreach (var (key, promptFiles) in routed)
+        {
+            var prompt = prompts[key];
+            var input = builder.Build(key, promptFiles, context, key == "framework" ? calibrationReport : null);
+            var result = await reviewer.ReviewAsync(prompt, input, $"{tracePrefix}/{key}/run1", ct);
+            reviews.Add(ToPromptReview(key, prompt, policy.Model, result));
+        }
+
+        var now = _now();
+        DateTimeOffset? firstErrored = null;
+        if (reviews.Any(r => r.Status == ReviewStatus.Errored))
+        {
+            firstErrored = previous is { AnyErrored: true } && previous.HeadSha == context.HeadSha
+                ? previous.FirstErroredAt ?? previous.RanAt
+                : now;
+        }
+
+        return new ReviewRecord(1, context.BaseSha, context.HeadSha, now, firstErrored, CalibrationRunner.HarnessVersion, reviews);
+    }
+
+    private async Task<GateOutcome> DecideAndPublishAsync(PullRequestInfo pr, ReviewRecord record, ReviewPolicy policy, CancellationToken ct)
+    {
+        var comments = await github.ListIssueCommentsAsync(pr.Number, ct);
+        var commands = Commands.Scan(comments, policy.Gate);
+        var decision = GateEvaluator.Evaluate(record, commands, pr.Labels, policy.Gate, _now());
+        var markdown = GateReport.Render(decision, record, policy.Gate.DeveloperLogin);
+
+        await WriteOutputs(record, decision, markdown);
+        if (publish)
+        {
+            await github.CreateCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, Conclusion(decision), decision.Title, markdown, record.ToCheckText(), ct);
+            await github.UpsertCommentAsync(pr.Number, GateReport.CommentMarker, GateReport.CommentMarker + "\n" + markdown, ct);
+        }
+        return new GateOutcome(decision, record, markdown);
+    }
+
+    internal static CheckConclusion Conclusion(GateDecision d) => d.State switch
+    {
+        GateState.Passed or GateState.Deferred => CheckConclusion.Success,
+        _ => CheckConclusion.Failure,
+    };
+
+    private (ReviewPolicy Policy, IReadOnlyDictionary<string, PromptFile> Prompts) LoadBaseConfiguration(string baseSha)
+    {
+        // Materialize policy and prompts from the base commit into a temp folder, then load normally.
+        var dir = Path.Combine(Path.GetTempPath(), "fk-base-" + baseSha[..Math.Min(12, baseSha.Length)] + "-" + Guid.NewGuid().ToString("N")[..6]);
+        try
+        {
+            foreach (var path in git.ListTree(baseSha, "policy/").Concat(git.ListTree(baseSha, "prompts/")))
+            {
+                var target = Path.Combine(dir, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllText(target, git.Show(baseSha, path) ?? "");
+            }
+            var policy = ReviewPolicy.Load(dir);
+            if (string.IsNullOrWhiteSpace(policy.Gate.DeveloperLogin) || policy.Gate.DeveloperLogin == "OWNER")
+                throw new PolicyException("review.yaml: gate.developer_login must name the developer's GitHub account");
+            var prompts = policy.Prompts.Values.ToDictionary(p => p.Key, p => PromptFile.Load(dir, p), StringComparer.Ordinal);
+            return (policy, prompts);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    private void EnsureSameRepository(PullRequestInfo pr)
+    {
+        if (!string.Equals(pr.HeadRepository, repository, StringComparison.OrdinalIgnoreCase))
+            throw new PolicyException($"PR #{pr.Number} comes from {pr.HeadRepository}; reviews run only for branches of {repository}");
+    }
+
+    internal static PromptReview ToPromptReview(string key, PromptFile prompt, string model, ReviewResult r) => new(
+        key,
+        prompt.Identity,
+        model,
+        r.Status,
+        r.Error,
+        r.Findings.Select(f => new RecordedFinding(Fingerprint.Of(f), f.Rule, f.Severity, f.File, f.Line, f.Evidence, Detail(f))).ToList(),
+        r.NotReviewable,
+        r.Warnings,
+        r.InputTokens,
+        r.OutputTokens);
+
+    private static string Detail(Finding f)
+    {
+        try
+        {
+            var o = JsonNode.Parse(f.RawJson) as JsonObject;
+            foreach (var key in new[] { "failure_scenario", "explanation", "evidence" })
+                if (o?[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s))
+                    return s;
+        }
+        catch (JsonException) { }
+        return f.Evidence ?? "";
+    }
+
+    private async Task WriteOutputs(ReviewRecord record, GateDecision decision, string markdown)
+    {
+        if (outDir is null) return;
+        Directory.CreateDirectory(outDir);
+        await File.WriteAllTextAsync(Path.Combine(outDir, "review-record.json"), JsonSerializer.Serialize(record, JsonDefaults.Options));
+        await File.WriteAllTextAsync(Path.Combine(outDir, "gate.md"), markdown);
+        // The override trail for Layer 6: every applied override with its justification.
+        var trail = decision.Applied.Select(a => new
+        {
+            fingerprint = a.Finding.Fingerprint,
+            prompt = a.Prompt,
+            rule = a.Finding.Rule,
+            file = a.Finding.File,
+            justification = a.Command.Justification,
+            by = a.Command.By,
+            at = a.Command.At,
+            comment = a.Command.Url,
+            head_sha = record.HeadSha,
+        });
+        await File.WriteAllTextAsync(Path.Combine(outDir, "override-trail.json"), JsonSerializer.Serialize(trail, JsonDefaults.Options));
+    }
+}

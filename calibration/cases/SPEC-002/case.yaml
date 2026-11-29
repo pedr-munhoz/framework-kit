@@ -1,0 +1,12 @@
+id: SPEC-002
+prompt: spec
+origin: seeded
+description: >
+  The drafted feature adds a scenario rejecting a duplicate ISBN. The Example Map has no ISBN
+  rule at all; the behavior was invented while formalizing the map into Gherkin.
+must_find:
+  - rule: S3
+    file: specs/catalogue/add_book.feature
+    lines: [29, 32]
+must_not_block: false
+tolerated_rules: [S10]

@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FrameworkKit.Cli</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>fk</ToolCommandName>
+    <PackageId>FrameworkKit.Tool</PackageId>
+    <Description>Solo Development Framework kit: review harness and calibration.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FrameworkKit.Review.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FrameworkKit.Review\FrameworkKit.Review.csproj" />
+  </ItemGroup>
+
+</Project>

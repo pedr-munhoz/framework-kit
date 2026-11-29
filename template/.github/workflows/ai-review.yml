@@ -1,0 +1,68 @@
+# Project-side caller for the kit's AI review and review calibration. Copied into each project.
+# This file is under a protected path; changing it is a framework change.
+#
+# Branch protection on the default branch must require these check runs, each with the framework-bot
+# App as its required source:
+#   - "ai-review"           the AI review gate
+#   - "developer-approval"  the developer's sign-off: comment "/approve <head sha>" (GitHub does not let
+#                           an author approve their own PR, so approval is a check, bound to one commit)
+#   - "review-calibration"  no calibration regression (written only when calibration actually ran)
+# Do NOT require the workflow's own job checks, and do NOT enable GitHub's "required approving reviews":
+# the developer-approval check replaces it.
+
+name: ai-review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
+  issue_comment:
+    types: [created]
+  push:
+    branches: [__DEFAULT_BRANCH__]
+  schedule:
+    - cron: "23 * * * *"        # hourly: retry reviews waiting on an unavailable service
+    - cron: "17 9 * * 1"        # weekly: calibration drift check
+  workflow_dispatch:            # manual: full calibration run (baseline or drift) + review retries
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+# Reviews of a superseded head are cancelled by the next push. Gate re-evaluations (labels, comments)
+# get their own group so they can never cancel a review that is still running.
+concurrency:
+  group: >-
+    ai-review-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}-${{
+    (github.event_name == 'issue_comment' || contains(fromJSON('["labeled","unlabeled"]'), github.event.action)) && 'gate' || github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(fromJSON('["labeled","unlabeled"]'), github.event.action) }}
+
+jobs:
+  calibration:
+    if: >-
+      (github.event_name == 'pull_request' && contains(fromJSON('["opened","synchronize","reopened"]'), github.event.action)) ||
+      github.event.schedule == '17 9 * * 1' ||
+      github.event_name == 'workflow_dispatch'
+    uses: __KIT_REPOSITORY__/.github/workflows/calibration.yml@__KIT_REF__
+    with:
+      mode: ${{ github.event_name == 'pull_request' && 'pr' || 'drift' }}
+      kit-repository: __KIT_REPOSITORY__
+      kit-ref: __KIT_REF__
+      framework-bot-app-id: ${{ vars.FRAMEWORK_BOT_APP_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      FRAMEWORK_BOT_PRIVATE_KEY: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
+
+  review:
+    needs: calibration
+    # Runs after calibration whatever its result (a calibration regression is evidence for the
+    # framework-change review, not a reason to skip it). Skipped for the weekly drift schedule.
+    if: always() && github.event.schedule != '17 9 * * 1'
+    uses: __KIT_REPOSITORY__/.github/workflows/review.yml@__KIT_REF__
+    with:
+      kit-repository: __KIT_REPOSITORY__
+      kit-ref: __KIT_REF__
+      framework-bot-app-id: ${{ vars.FRAMEWORK_BOT_APP_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      FRAMEWORK_BOT_PRIVATE_KEY: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}

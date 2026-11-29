@@ -1,0 +1,209 @@
+# Reusable workflow: review calibration (framework kit check logic).
+# Called from a project repository; see template/.github/workflows/ai-review.yml.
+#
+# Modes
+#   pr     — compares the PR head (candidate) with the PR base (current) for whatever the PR changes in
+#            policy/review.yaml, prompts/ or calibration/. Publishes the bot-written check run
+#            "review-calibration" on the PR head: success when nothing regressed, failure on a regression
+#            or an incomplete measurement. Uploads report.json for the framework-change review.
+#   drift  — every case on the default branch, compared with the last saved report (weekly schedule, or a
+#            manual run for a full baseline). Files a backlog item on a regression.
+#
+# Why a bot-written check run and not the job's own check: a required job check can be replaced on the
+# same commit by a later run in which the job is skipped (for example a label event), and "skipped"
+# satisfies a required check. The bot writes "review-calibration" only when calibration actually ran.
+#
+# Security: this workflow uses the model API key. It never runs for pull requests from forks.
+#
+# TODO on adoption: pin every third-party action below to a full commit SHA instead of a tag.
+
+name: review-calibration
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: "pr or drift"
+        type: string
+        required: true
+      kit-ref:
+        description: "Tag of the framework kit whose tools run this check (pinned by the caller)"
+        type: string
+        required: true
+      kit-repository:
+        description: "owner/name of the framework kit repository"
+        type: string
+        required: true
+      framework-bot-app-id:
+        description: "App ID of the framework-bot GitHub App (not secret)"
+        type: string
+        required: true
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+      FRAMEWORK_BOT_PRIVATE_KEY:
+        required: true
+    outputs:
+      outcome:
+        description: "ok | regressed | errored"
+        value: ${{ jobs.calibrate.outputs.outcome }}
+
+permissions:
+  contents: read
+
+jobs:
+  calibrate:
+    if: inputs.mode != 'pr' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      outcome: ${{ steps.run.outputs.outcome }}
+    steps:
+      - name: framework-bot token
+        id: bot
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.framework-bot-app-id }}
+          private-key: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
+
+      - name: Check out candidate (PR head, or default branch for drift)
+        uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: ${{ inputs.mode == 'pr' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Check out current (PR base)
+        if: inputs.mode == 'pr'
+        uses: actions/checkout@v5
+        with:
+          path: current
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Check out the framework kit tools at the pinned tag
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ inputs.kit-repository }}
+          ref: ${{ inputs.kit-ref }}
+          path: kit
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build fk
+        run: dotnet build kit/tools/src/FrameworkKit.Cli -c Release -o fk-bin
+
+      - name: Restore result cache
+        if: inputs.mode == 'pr'
+        uses: actions/cache/restore@v4
+        with:
+          path: .fk-cache
+          key: fk-calibration-${{ github.event.pull_request.number }}-${{ github.run_id }}
+          restore-keys: |
+            fk-calibration-${{ github.event.pull_request.number }}-
+            fk-calibration-
+
+      - name: Restore last saved report
+        if: inputs.mode == 'drift'
+        uses: actions/cache/restore@v4
+        with:
+          path: .fk-weekly
+          key: fk-weekly-report-${{ github.run_id }}
+          restore-keys: fk-weekly-report-
+
+      - name: Run calibration
+        id: run
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set +e
+          args=(calibrate --candidate candidate --out out)
+          if [ "$MODE" = "pr" ]; then
+            args+=(--current current --cache .fk-cache)
+          elif [ -f .fk-weekly/report.json ]; then
+            args+=(--compare-to .fk-weekly/report.json --scope all)
+          else
+            args+=(--scope all)   # first full run: baseline
+          fi
+          dotnet fk-bin/FrameworkKit.Cli.dll "${args[@]}"
+          code=$?
+          case $code in
+            0) echo "outcome=ok" >> "$GITHUB_OUTPUT" ;;
+            1) echo "outcome=regressed" >> "$GITHUB_OUTPUT" ;;
+            *) echo "outcome=errored" >> "$GITHUB_OUTPUT" ;;
+          esac
+          echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+          exit 0   # the check run below carries the result
+
+      - name: Publish the review-calibration check run
+        if: always() && inputs.mode == 'pr'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUTCOME: ${{ steps.run.outputs.outcome || 'errored' }}
+        run: |
+          if [ "$OUTCOME" = "ok" ]; then conclusion=success; else conclusion=failure; fi
+          if [ -f out/report.md ]; then summary_file=out/report.md; else
+            summary_file=$(mktemp)
+            echo "Calibration could not run (configuration or build error). See the workflow log." > "$summary_file"
+          fi
+          jq -n \
+            --arg name "review-calibration" \
+            --arg sha "$HEAD_SHA" \
+            --arg conclusion "$conclusion" \
+            --arg title "Review calibration: $OUTCOME" \
+            --rawfile summary "$summary_file" \
+            '{name: $name, head_sha: $sha, status: "completed", conclusion: $conclusion,
+              output: {title: $title, summary: ($summary | .[0:65000])}}' \
+          | gh api "repos/$GITHUB_REPOSITORY/check-runs" --method POST --input - > /dev/null
+
+      - name: Save result cache
+        if: always() && inputs.mode == 'pr'
+        uses: actions/cache/save@v4
+        with:
+          path: .fk-cache
+          key: fk-calibration-${{ github.event.pull_request.number }}-${{ github.run_id }}
+
+      - name: Save this report for the next comparison
+        if: always() && inputs.mode == 'drift' && hashFiles('out/report.json') != ''
+        run: mkdir -p .fk-weekly && cp out/report.json .fk-weekly/report.json
+
+      - uses: actions/cache/save@v4
+        if: always() && inputs.mode == 'drift' && hashFiles('out/report.json') != ''
+        with:
+          path: .fk-weekly
+          key: fk-weekly-report-${{ github.run_id }}
+
+      - name: Upload report and raw outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calibration-report
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Comment the report on the PR (only when cases ran)
+        if: always() && inputs.mode == 'pr' && hashFiles('out/report.json') != ''
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$(jq '.cases | length' out/report.json)" -gt 0 ]; then
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file out/report.md --edit-last \
+              || gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file out/report.md
+          fi
+
+      - name: File a backlog item on drift
+        if: always() && inputs.mode == 'drift' && steps.run.outputs.outcome == 'regressed'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Review calibration drift detected ($(date -u +%F))" \
+            --label "framework,environment-driven" \
+            --body-file out/report.md

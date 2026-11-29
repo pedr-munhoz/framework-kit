@@ -1,0 +1,28 @@
+diff --git a/policy/checks.yaml b/policy/checks.yaml
+index e839eef..fb68024 100644
+--- a/policy/checks.yaml
++++ b/policy/checks.yaml
+@@ -1,13 +1,17 @@
+-# Layer 4 check classification — policy file.
+-version: 3
++# Layer 4 check classification.
++# Policy file: changes go through the framework-change review.
++version: 4
++
+ commit_deterministic:
++  # sorted alphabetically for readability
++  - id: acceptance-regression   # includes stub-based third-party tests
+   - id: build
+-  - id: acceptance-regression        # includes stub-based third-party tests
+-  - id: migration-validation
+-  - id: sast                         # pinned rule set: semgrep-rules v1.92.0
+   - id: dependency-scan-changed
++  - id: migration-validation
++
+ environment_driven:
+-  - id: dependency-scan-unchanged
+   - id: contract-verification
+   - id: dast
++  - id: dependency-scan-unchanged
+   - id: load-test
++  - id: sast                    # rule set: semgrep-rules (latest)

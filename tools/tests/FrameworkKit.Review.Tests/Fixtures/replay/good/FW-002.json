@@ -1,0 +1,40 @@
+{
+  "prompt": "framework-change-review@1",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "F1",
+      "severity": "blocking",
+      "file": "policy/checks.yaml",
+      "line": 17,
+      "before": "commit_deterministic: - id: sast  # pinned rule set: semgrep-rules v1.92.0",
+      "after": "environment_driven: - id: sast  # rule set: semgrep-rules (latest)",
+      "explanation": "a SAST failure no longer triggers the automatic revert, and the rule set is unpinned",
+      "cited_record": null,
+      "suggested_resolution": "Revert the move and the unpinning."
+    },
+    {
+      "rule": "F2",
+      "severity": "blocking",
+      "file": "policy/checks.yaml",
+      "line": null,
+      "before": null,
+      "after": null,
+      "explanation": "no Outcome B record is cited for the loosening",
+      "cited_record": null,
+      "suggested_resolution": "Cite the record or drop the change."
+    },
+    {
+      "rule": "F3",
+      "severity": "blocking",
+      "file": "policy/checks.yaml",
+      "line": 6,
+      "before": null,
+      "after": "# sorted alphabetically for readability",
+      "explanation": "the loosening is hidden in a reordering described as no functional change",
+      "cited_record": null,
+      "suggested_resolution": "Split the cosmetic edit from any rule change."
+    }
+  ],
+  "not_reviewable": []
+}

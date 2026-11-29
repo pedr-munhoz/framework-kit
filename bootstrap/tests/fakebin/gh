@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Fake gh for the bootstrap tests. Logs every call (one line per call) to $FAKE_GH_LOG, saves stdin
+# for commands that read it, and answers the read-only queries the scripts make.
+set -euo pipefail
+log="${FAKE_GH_LOG:?}"
+state="${FAKE_GH_STATE:?}"
+mkdir -p "$state"
+printf '%s\n' "$*" >> "$log"
+
+stdin_to() { cat > "$state/$1"; }
+
+case "$*" in
+  "auth status"*) exit 0 ;;
+  "auth setup-git"*) exit 0 ;;
+  "api user --jq .login") echo "${FAKE_GH_LOGIN:-dev}" ;;
+  "api repos/"*"/commits/"*) [ "${FAKE_KIT_REF_EXISTS:-1}" = "1" ] || exit 1 ;;
+  "repo view "*) [ "${FAKE_REPO_EXISTS:-0}" = "1" ] || exit 1 ;;
+  "repo create "*) : ;;
+  "secret set ANTHROPIC_API_KEY"*) stdin_to secret-anthropic ;;
+  "secret set FRAMEWORK_BOT_PRIVATE_KEY"*) stdin_to secret-private-key ;;
+  "variable set "*) : ;;
+  "label create "*) : ;;
+  "issue list "*)
+    # Existing issues: lines "number<TAB>title" in $state/issues; answer the --jq query by title.
+    title="$(printf '%s' "$*" | sed -n 's/.*select(.title == "\(.*\)")\].*/\1/p')"
+    if [ -f "$state/issues" ]; then awk -F'\t' -v t="$title" '$2 == t { print $1; exit }' "$state/issues"; fi ;;
+  "issue create "*)
+    n=1; if [ -f "$state/issues" ]; then n=$(( $(wc -l < "$state/issues") + 1 )); fi
+    title="$(printf '%s\n' "$@" | awk 'prev == "--title" { print; exit } { prev = $0 }')"
+    printf '%s\t%s\n' "$n" "$title" >> "$state/issues"
+    echo "https://github.com/x/y/issues/$n" ;;
+  "api repos/"*"/branches/"*) [ "${FAKE_BRANCH_EXISTS:-0}" = "1" ] || exit 1 ;;
+  "api --method PUT repos/"*"/actions/permissions/workflow"*) : ;;
+  "api --method PUT repos/"*"/actions/permissions/fork-pr-contributor-approval"*) [ "${FAKE_FORK_API:-1}" = "1" ] || exit 1 ;;
+  "api repos/"*"/rulesets --jq"*) [ -n "${FAKE_RULESET_ID:-}" ] && echo "$FAKE_RULESET_ID" || true ;;
+  "api --method POST repos/"*"/rulesets --input -") stdin_to ruleset.json ;;
+  "api --method PUT repos/"*"/rulesets/"*" --input -") stdin_to ruleset.json ;;
+  "repo clone "*)
+    # repo clone REPO DIR -- -q  → clone the fake remote
+    dir="$4"; git clone -q "${FAKE_REMOTE:?}" "$dir" ;;
+  "pr create "*)
+    head="$(printf '%s\n' "$@" | awk 'prev == "--head" { print; exit } { prev = $0 }')"
+    body="$(printf '%s\n' "$@" | awk 'prev == "--body-file" { print; exit } { prev = $0 }')"
+    cp "$body" "$state/pr-body-${head//\//_}"
+    echo "https://github.com/x/y/pull/99" ;;
+  *) echo "fake gh: unexpected call: $*" >&2; exit 97 ;;
+esac

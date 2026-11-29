@@ -1,0 +1,4 @@
+bin/
+obj/
+.fk-cache/
+out/

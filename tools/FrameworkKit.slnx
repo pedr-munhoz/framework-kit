@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FrameworkKit.Cli/FrameworkKit.Cli.csproj" />
+    <Project Path="src/FrameworkKit.Review/FrameworkKit.Review.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FrameworkKit.Review.Tests/FrameworkKit.Review.Tests.csproj" />
+  </Folder>
+</Solution>
