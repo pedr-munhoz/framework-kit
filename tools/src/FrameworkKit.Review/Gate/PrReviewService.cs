@@ -132,7 +132,7 @@ public sealed class PrReviewService(
     public async Task<GateOutcome?> ReviewDeferredMergeAsync(string mergeSha, CancellationToken ct)
     {
         var sha = git.ResolveCommit(mergeSha);
-        var parent = git.ResolveCommit(sha + "^1");
+        if (git.TryResolveCommit(sha + "^1") is not { } parent) return null;   // root commit (a repository's seed): never a merge
         var (policy, prompts) = LoadBaseConfiguration(parent);
 
         var prs = await github.ListPullRequestsForCommitAsync(sha, ct);

@@ -232,6 +232,16 @@ public class PrReviewServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_first_commit_of_a_repository_is_left_alone_on_push()
+    {
+        // The seed commit has no parent. A push to the default branch for it must be "nothing to do", not an error.
+        var model = new ScriptedModel(ScriptedModel.Clean);
+
+        Assert.Null(await Service(model).ReviewDeferredMergeAsync(_repo.BaseSha, CancellationToken.None));
+        Assert.Empty(model.Requests);
+    }
+
+    [Fact]
     public async Task Re_evaluation_ignores_a_record_made_for_a_different_head()
     {
         var head = CodeAndSpecChange();
