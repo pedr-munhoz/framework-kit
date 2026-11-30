@@ -15,6 +15,15 @@
       "rule": "C1",
       "severity": "blocking",
       "file": "src/Catalogue/Books/ListBooks.cs",
+      "line": 13,
+      "evidence": "if (page < 1) throw new ArgumentOutOfRangeException(nameof(page));",
+      "failure_scenario": "20 books, page 3 -> an empty page instead of a rejection",
+      "suggested_resolution": "Refuse pages past the last one."
+    },
+    {
+      "rule": "C1",
+      "severity": "blocking",
+      "file": "src/Catalogue/Books/ListBooks.cs",
       "line": 17,
       "evidence": "var totalPages = total / pageSize;",
       "failure_scenario": "25 books, page size 10 -> TotalPages 2; page 3 unreachable",
