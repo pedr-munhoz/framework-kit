@@ -4,7 +4,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BOOT="$HERE/.."
 PASS=0 FAIL=0
-SECRET="sk-test-THIS-MUST-NEVER-BE-PRINTED"
+SECRET="sk-ant-oat01-THIS-MUST-NEVER-BE-PRINTED"
+API_KEY="sk-ant-api03-NOT-USED-BY-THE-CLI-TRANSPORT"
 
 ok()   { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 fail() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '       %s\n' "$2"; }
@@ -27,8 +28,8 @@ new_env() {   # fresh fake GitHub: state dir, log, bare remote
 
 boot() {   # boot <out-file> [extra args...] — runs the bootstrap with the fake gh first on PATH
   local out="$1"; shift
-  PATH="$HERE/fakebin:$PATH" GIT_CONFIG_GLOBAL=/dev/null ANTHROPIC_API_KEY="$SECRET" \
-    bash "$BOOT/bootstrap-sandbox.sh" --repo dev/sandbox --kit-repo dev/framework-kit --kit-ref v0.1.0 \
+  PATH="$HERE/fakebin:$PATH" GIT_CONFIG_GLOBAL=/dev/null ANTHROPIC_API_KEY="$API_KEY" CLAUDE_CODE_OAUTH_TOKEN="$SECRET" \
+    bash "$BOOT/bootstrap-sandbox.sh" --repo dev/sandbox --kit-repo dev/framework-kit --kit-ref v0.2.0 \
     --app-id 123456 --private-key "$T/key.pem" --yes "$@" > "$out" 2>&1
 }
 
@@ -37,15 +38,16 @@ new_env dry
 boot "$T/dry.out" --dry-run --keep-workdir; code=$?
 check "dry run succeeds" [ "$code" = 0 ]
 check "dry run creates a public repo" contains "$T/dry.out" "+ gh repo create dev/sandbox --public"
-check "dry run sets the API key via stdin" contains "$T/dry.out" "+ gh secret set ANTHROPIC_API_KEY --repo dev/sandbox < [redacted]"
-check "dry run never prints the API key" lacks "$T/dry.out" "$SECRET"
+check "dry run sets the subscription token via stdin" contains "$T/dry.out" "+ gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo dev/sandbox < [redacted]"
+check "dry run never prints the token" lacks "$T/dry.out" "$SECRET"
+check "dry run does not set an API key" lacks "$T/dry.out" "secret set ANTHROPIC_API_KEY"
 check "dry run creates the ruleset" contains "$T/dry.out" "+ gh api --method POST repos/dev/sandbox/rulesets --input - < ruleset.json"
 check "dry run opens 8 drill issues" [ "$(grep -c -- '--label drill' "$T/dry.out")" = 8 ]
 check "dry run makes no gh calls at all" [ ! -s "$FAKE_GH_LOG" ]
 SEED="$(sed -n 's/^    seed prepared in //p' "$T/dry.out")"
 check "seed folder kept" [ -d "$SEED" ]
 check "seed: developer login written" contains "$SEED/policy/review.yaml" "developer_login: developer"
-check "seed: workflow pins the kit" contains "$SEED/.github/workflows/ai-review.yml" "uses: dev/framework-kit/.github/workflows/review.yml@v0.1.0"
+check "seed: workflow pins the kit" contains "$SEED/.github/workflows/ai-review.yml" "uses: dev/framework-kit/.github/workflows/review.yml@v0.2.0"
 check "seed: workflow watches the default branch" contains "$SEED/.github/workflows/ai-review.yml" "branches: [main]"
 check "seed: story numbers in specs" contains "$SEED/specs/catalogue/list_books.feature" "# Traceability: #2"
 check "seed: story numbers in maps" contains "$SEED/maps/add-a-book.md" "Story: #1"
@@ -57,12 +59,13 @@ echo "bootstrap-sandbox: real run against fake GitHub"
 new_env real
 boot "$T/real.out"; code=$?
 check "real run succeeds" [ "$code" = 0 ] || cat "$T/real.out"
-check "API key reached GitHub on stdin, exactly" [ "$(cat "$FAKE_GH_STATE/secret-anthropic")" = "$SECRET" ]
-check "API key never appears in any gh argument" lacks "$FAKE_GH_LOG" "$SECRET"
-check "API key never printed" lacks "$T/real.out" "$SECRET"
+check "token reached GitHub on stdin, exactly" [ "$(cat "$FAKE_GH_STATE/secret-token")" = "$SECRET" ]
+check "token never appears in any gh argument" lacks "$FAKE_GH_LOG" "$SECRET"
+check "token never printed" lacks "$T/real.out" "$SECRET"
+check "an API key in the environment is not uploaded" [ ! -e "$FAKE_GH_STATE/secret-anthropic" ]
 check "private key sent on stdin" cmp -s "$FAKE_GH_STATE/secret-private-key" "$T/key.pem"
 check "secrets are set before any issue is created" bash -c "[ \$(grep -n 'secret set' '$FAKE_GH_LOG' | head -1 | cut -d: -f1) -lt \$(grep -n 'issue create' '$FAKE_GH_LOG' | head -1 | cut -d: -f1) ]"
-check "seed commit pushed to main" bash -c "git --git-dir='$FAKE_REMOTE' log --oneline main | grep -q 'seed sandbox from framework kit v0.1.0'"
+check "seed commit pushed to main" bash -c "git --git-dir='$FAKE_REMOTE' log --oneline main | grep -q 'seed sandbox from framework kit v0.2.0'"
 check "seed commit authored by the developer" bash -c "[ \"\$(git --git-dir='$FAKE_REMOTE' log -1 --format=%an main)\" = dev ]"
 check "seeded policy names the developer" bash -c "git --git-dir='$FAKE_REMOTE' show main:policy/review.yaml | grep -q 'developer_login: dev'"
 RS="$FAKE_GH_STATE/ruleset.json"
@@ -89,6 +92,19 @@ check "re-run updates the existing ruleset" contains "$FAKE_GH_LOG" "api --metho
 check "re-run creates no duplicate issues" [ "$(wc -l < "$FAKE_GH_STATE/issues")" = 10 ]
 check "re-run says it leaves the branch alone" contains "$T/reuse.out" "not touching it"
 
+echo "bootstrap-sandbox: a kit on the api transport"
+new_env api
+API_KIT="$T/api-kit"; mkdir -p "$API_KIT"
+cp -R "$BOOT/../policy" "$BOOT/../prompts" "$BOOT/../calibration" "$BOOT/../template" "$API_KIT/"
+mkdir -p "$API_KIT/bootstrap"; cp -R "$BOOT/sandbox" "$API_KIT/bootstrap/"
+sed 's/^transport: claude-cli$/transport: api/' "$BOOT/../policy/review.yaml" > "$API_KIT/policy/review.yaml"
+check "the test policy really uses the api transport" grep -qx "transport: api" "$API_KIT/policy/review.yaml"
+boot "$T/api.out" --kit-dir "$API_KIT"; code=$?
+check "api kit: run succeeds" [ "$code" = 0 ] || cat "$T/api.out"
+check "api kit: the API key reaches GitHub on stdin, exactly" [ "$(cat "$FAKE_GH_STATE/secret-anthropic")" = "$API_KEY" ]
+check "api kit: no subscription token is uploaded" [ ! -e "$FAKE_GH_STATE/secret-token" ]
+check "api kit: the API key never appears in a gh argument or the output" bash -c "! grep -qF -- '$API_KEY' '$FAKE_GH_LOG' '$T/api.out'"
+
 echo "bootstrap-sandbox: refusals"
 new_env refuse
 export FAKE_REPO_EXISTS=1
@@ -102,6 +118,15 @@ boot "$T/r4.out"; check "a missing kit tag is refused" [ $? != 0 ]
 check "  ...with the fix" contains "$T/r4.out" "push the kit and tag it first"
 unset FAKE_KIT_REF_EXISTS
 boot "$T/r5.out" --developer "evil[bot]"; check "a bot cannot be the developer" [ $? != 0 ]
+SAVED="$SECRET"
+SECRET="$API_KEY"; boot "$T/r7.out"; check "an API key given as the subscription token is refused" [ $? != 0 ]
+check "  ...naming the right command" contains "$T/r7.out" "claude setup-token"
+check "  ...without printing it" lacks "$T/r7.out" "$API_KEY"
+SECRET="two words"; boot "$T/r8.out"; check "a token with spaces is refused" [ $? != 0 ]
+SECRET=""; boot "$T/r9.out" < /dev/null; check "a missing token is refused when not interactive" [ $? != 0 ]
+check "  ...naming the variable" contains "$T/r9.out" "set CLAUDE_CODE_OAUTH_TOKEN"
+check "refusals set no secret" lacks "$FAKE_GH_LOG" "secret set"
+SECRET="$SAVED"
 export FAKE_FORK_API=0
 boot "$T/r6.out"; check "fork-approval API failure only warns" [ $? = 0 ]
 check "  ...with the manual step" contains "$T/r6.out" "Require approval for all external contributors"

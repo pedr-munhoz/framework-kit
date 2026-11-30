@@ -35,8 +35,11 @@ on:
         type: string
         required: true
     secrets:
-      ANTHROPIC_API_KEY:
-        required: true
+      # The policy's `transport` decides which of the two is used; set that one.
+      CLAUDE_CODE_OAUTH_TOKEN:    # claude-cli: from `claude setup-token`
+        required: false
+      ANTHROPIC_API_KEY:          # api
+        required: false
       FRAMEWORK_BOT_PRIVATE_KEY:
         required: true
     outputs:
@@ -86,6 +89,12 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      # npm, to install the Claude Code version the policy pins (the claude-cli transport).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
       - name: Build fk
         run: dotnet build kit/tools/src/FrameworkKit.Cli -c Release -o fk-bin
 
@@ -101,6 +110,7 @@ jobs:
         id: review
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set +e

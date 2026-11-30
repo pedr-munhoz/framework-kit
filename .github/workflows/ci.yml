@@ -38,6 +38,37 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
+  # The real Claude Code CLI, at the version the policy pins, against a local stand-in for the model:
+  # text in a change must not make it read files. No model is called and no secret is used.
+  cli-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Install the pinned Claude Code CLI
+        run: |
+          version=$(sed -n 's/^  version: "\([0-9.]*\)".*/\1/p' policy/review.yaml)
+          test -n "$version"
+          npm install -g "@anthropic-ai/claude-code@$version"
+
+      - name: Build fk
+        run: dotnet build tools/src/FrameworkKit.Cli -c Release -o fk-bin
+
+      - name: Probe
+        run: python3 -I tools/tests/cli-isolation/probe.py --fk fk-bin/FrameworkKit.Cli.dll
+
   scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 10

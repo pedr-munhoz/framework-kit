@@ -4,8 +4,10 @@ Scripts that set up repositories to run the kit's gates. Today: the **sandbox** 
 
 ## Before you run it (manual, needs your accounts)
 
-1. The kit repository exists on GitHub, contains this kit, and has the tag you will pin (e.g. `v0.1.0`).
-2. An Anthropic API key with a **hard spend limit** set in the Console.
+1. The kit repository exists on GitHub, contains this kit, and has the tag you will pin (e.g. `v0.2.0`).
+2. The model credential for the policy's `transport`:
+   - `claude-cli` (the kit default): a token from `claude setup-token`, run on your machine while signed in to your Claude subscription. It is valid for one year. Keep paid extra usage turned off: the subscription's usage limit is then the spending cap.
+   - `api`: an Anthropic API key with a **hard spend limit** set in the Console.
 3. The **framework-bot** GitHub App, created on your account:
    - permissions: Checks read/write, Pull requests read/write, Issues read/write, Contents read, Metadata read;
    - no webhook;
@@ -15,11 +17,13 @@ Scripts that set up repositories to run the kit's gates. Today: the **sandbox** 
 ## `bootstrap-sandbox.sh`
 
 ```bash
-ANTHROPIC_API_KEY=... bootstrap/bootstrap-sandbox.sh \
+bootstrap/bootstrap-sandbox.sh \
   --repo you/framework-sandbox \
-  --kit-repo you/framework-kit --kit-ref v0.1.0 \
+  --kit-repo you/framework-kit --kit-ref v0.2.0 \
   --app-id 123456 --private-key ~/Downloads/framework-bot.private-key.pem
 ```
+
+It prompts for the credential with input hidden, or reads it from `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY`. Prefer the prompt: it keeps the value out of your shell history.
 
 Try it first with `--dry-run`: it prints every command, needs no login, and with `--keep-workdir` leaves the prepared seed for inspection.
 
@@ -29,7 +33,7 @@ What it does, in this order:
 |---|---|
 | Preflight: inputs, `gh` login, the kit tag exists | Fails before changing anything |
 | Create the public repository | — |
-| Secrets (`ANTHROPIC_API_KEY`, `FRAMEWORK_BOT_PRIVATE_KEY`) and variable `FRAMEWORK_BOT_APP_ID` | Before the first push, so the first workflow run can authenticate. Secrets go on stdin only and are never printed |
+| Secrets (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and `FRAMEWORK_BOT_PRIVATE_KEY`) and variable `FRAMEWORK_BOT_APP_ID` | Before the first push, so the first workflow run can authenticate. Secrets go on stdin only and are never printed |
 | Labels and the two story issues | Their numbers are written into the seed's specs (`# Traceability: #N`) and maps |
 | Pause: install the framework-bot App on the sandbox | The App installation cannot be scripted; `--yes` skips the pause |
 | Seed commit pushed straight to the default branch | Before protection: reviews read policy and prompts from a PR's base commit, so the base must contain them |
@@ -61,4 +65,4 @@ Opens the branch and PR for drills 02–07 from `drills/NN/` (`drill.conf`, `bod
 
 ## Tests
 
-`bash bootstrap/tests/run-tests.sh` runs both scripts in dry-run mode, and in real mode against a fake `gh` (`tests/fakebin/gh`) and a local bare git repository standing in for GitHub. It checks, among other things, that the API key reaches GitHub on stdin exactly and appears in no argument and no output; that secrets are set before the first push; the ruleset payload; idempotent re-runs; the refusals; and every drill's branch and PR body. The kit's CI runs these tests and shellcheck on every push.
+`bash bootstrap/tests/run-tests.sh` runs both scripts in dry-run mode, and in real mode against a fake `gh` (`tests/fakebin/gh`) and a local bare git repository standing in for GitHub. It checks, among other things, that the model credential reaches GitHub on stdin exactly and appears in no argument and no output; that secrets are set before the first push; the ruleset payload; idempotent re-runs; the refusals; and every drill's branch and PR body. The kit's CI runs these tests and shellcheck on every push.

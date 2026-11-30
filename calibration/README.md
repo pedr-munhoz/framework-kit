@@ -6,7 +6,7 @@ A policy file (principle 3): a versioned set of PR-shaped cases with **known exp
 
 | Event | What runs | Pass condition |
 |---|---|---|
-| PR changes `policy/review.yaml` `model` or `parameters` | Every case, current **and** candidate configuration, results attached to the PR | Candidate passes every case the current configuration passes |
+| PR changes `policy/review.yaml` `model`, `parameters`, `transport` or `claude_cli` | Every case, current **and** candidate configuration, results attached to the PR | Candidate passes every case the current configuration passes |
 | PR changes any file under `prompts/` | Every case for the affected prompt, current and candidate prompt | Same |
 | PR changes the calibration set itself | Every changed case, current configuration | New cases pass, or the PR explains why the current configuration fails them (then it is a known gap, recorded as a Layer 6 item) |
 | Scheduled (weekly) | Every case, current configuration | Drift detection: a case that used to pass and now fails is an environment-driven finding (the provider changed something under a pinned ID) |

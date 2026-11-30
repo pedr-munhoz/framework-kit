@@ -13,7 +13,8 @@
 # same commit by a later run in which the job is skipped (for example a label event), and "skipped"
 # satisfies a required check. The bot writes "review-calibration" only when calibration actually ran.
 #
-# Security: this workflow uses the model API key. It never runs for pull requests from forks.
+# Security: this workflow uses the model credential (subscription token or API key). It never runs for pull
+# requests from forks. On a PR, the candidate policy chooses the model and the exact Claude Code version.
 #
 # TODO on adoption: pin every third-party action below to a full commit SHA instead of a tag.
 
@@ -39,8 +40,11 @@ on:
         type: string
         required: true
     secrets:
-      ANTHROPIC_API_KEY:
-        required: true
+      # The policy's `transport` decides which of the two is used; set that one.
+      CLAUDE_CODE_OAUTH_TOKEN:    # claude-cli: from `claude setup-token`
+        required: false
+      ANTHROPIC_API_KEY:          # api
+        required: false
       FRAMEWORK_BOT_PRIVATE_KEY:
         required: true
     outputs:
@@ -93,6 +97,12 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      # npm, to install the Claude Code version the policy pins (the claude-cli transport).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
       - name: Build fk
         run: dotnet build kit/tools/src/FrameworkKit.Cli -c Release -o fk-bin
 
@@ -117,6 +127,7 @@ jobs:
       - name: Run calibration
         id: run
         env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODE: ${{ inputs.mode }}
         run: |

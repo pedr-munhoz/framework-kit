@@ -16,6 +16,7 @@ case "$*" in
   "api repos/"*"/commits/"*) [ "${FAKE_KIT_REF_EXISTS:-1}" = "1" ] || exit 1 ;;
   "repo view "*) [ "${FAKE_REPO_EXISTS:-0}" = "1" ] || exit 1 ;;
   "repo create "*) : ;;
+  "secret set CLAUDE_CODE_OAUTH_TOKEN"*) stdin_to secret-token ;;
   "secret set ANTHROPIC_API_KEY"*) stdin_to secret-anthropic ;;
   "secret set FRAMEWORK_BOT_PRIVATE_KEY"*) stdin_to secret-private-key ;;
   "variable set "*) : ;;

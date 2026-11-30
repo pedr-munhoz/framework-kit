@@ -34,7 +34,7 @@ Required
   --private-key FILE       framework-bot private key (.pem)
 
 Options
-  --kit-ref REF            kit tag the sandbox's workflows pin (default: v0.1.0)
+  --kit-ref REF            kit tag the sandbox's workflows pin (default: v0.2.0)
   --kit-dir DIR            local kit checkout to seed from (default: this script's kit)
   --developer LOGIN        the only account whose /approve, /override and /defer count (default: your gh login)
   --branch NAME            default branch (default: main)
@@ -45,12 +45,15 @@ Options
   --dry-run                print every command instead of running it; needs no GitHub login
   -h, --help               this help
 
-The Anthropic API key is read from ANTHROPIC_API_KEY, or prompted for (input hidden). It is passed to
-GitHub on stdin only and never printed.
+The model credential follows the kit policy's transport:
+  claude-cli  CLAUDE_CODE_OAUTH_TOKEN, a Claude subscription token from 'claude setup-token'
+  api         ANTHROPIC_API_KEY
+It is read from that variable, or prompted for (input hidden). It is passed to GitHub on stdin only and
+never printed.
 EOF
 }
 
-REPO="" KIT_REPO="" KIT_REF="v0.1.0" APP_ID="" PRIVATE_KEY="" DEVELOPER="" BRANCH="main"
+REPO="" KIT_REPO="" KIT_REF="v0.2.0" APP_ID="" PRIVATE_KEY="" DEVELOPER="" BRANCH="main"
 KIT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REUSE=0 DRILL_ISSUES=1 YES=0 KEEP_WORKDIR=0
 
@@ -75,6 +78,29 @@ while [ $# -gt 0 ]; do
 done
 
 # --- 1. preflight -------------------------------------------------------------------------------
+
+SECRET_NAME="" SECRET_VALUE=""
+read_model_secret() {
+  local label
+  if grep -qE "^transport:[[:space:]]*[\"']?claude-cli[\"']?([[:space:]]|\$)" "$KIT_DIR/policy/review.yaml"; then
+    SECRET_NAME="CLAUDE_CODE_OAUTH_TOKEN" label="Claude subscription token from 'claude setup-token'"
+  else
+    SECRET_NAME="ANTHROPIC_API_KEY" label="Anthropic API key"
+  fi
+  SECRET_VALUE="${!SECRET_NAME:-}"
+  if [ -z "$SECRET_VALUE" ]; then
+    if dry; then
+      SECRET_VALUE="dry-run-placeholder"
+    elif [ -t 0 ]; then
+      read -r -s -p "$label (input hidden): " SECRET_VALUE; echo
+    fi
+  fi
+  [ -n "$SECRET_VALUE" ] || die "set $SECRET_NAME or run interactively to be prompted"
+  [[ "$SECRET_VALUE" != *[[:space:]]* ]] || die "$SECRET_NAME contains spaces or line breaks; paste it as one line"
+  if [ "$SECRET_NAME" = "CLAUDE_CODE_OAUTH_TOKEN" ] && [[ "$SECRET_VALUE" == sk-ant-api* ]]; then
+    die "CLAUDE_CODE_OAUTH_TOKEN holds an API key; use the token printed by 'claude setup-token'"
+  fi
+}
 
 preflight() {
   log "Preflight"
@@ -106,14 +132,7 @@ preflight() {
   [[ "$DEVELOPER" =~ ^[A-Za-z0-9-]+$ ]] || die "developer login '$DEVELOPER' is not a valid GitHub login"
   [[ "$DEVELOPER" == *"[bot]"* ]] && die "the developer cannot be a bot account"
 
-  if [ -z "${ANTHROPIC_API_KEY:-}" ]; then
-    if dry; then
-      ANTHROPIC_API_KEY="dry-run-placeholder"
-    elif [ -t 0 ]; then
-      read -r -s -p "Anthropic API key (input hidden): " ANTHROPIC_API_KEY; echo
-    fi
-  fi
-  [ -n "${ANTHROPIC_API_KEY:-}" ] || die "set ANTHROPIC_API_KEY or run interactively to be prompted"
+  read_model_secret
 
   note "sandbox:   $REPO (branch $BRANCH)"
   note "kit:       $KIT_REPO@$KIT_REF (seeded from $KIT_DIR)"
@@ -140,7 +159,7 @@ create_repo() {
 
 set_secrets() {
   log "Secrets and variables"
-  run_with_stdin "$ANTHROPIC_API_KEY" gh secret set ANTHROPIC_API_KEY --repo "$REPO"
+  run_with_stdin "$SECRET_VALUE" gh secret set "$SECRET_NAME" --repo "$REPO"
   run_with_input_file "$PRIVATE_KEY" gh secret set FRAMEWORK_BOT_PRIVATE_KEY --repo "$REPO"
   run gh variable set FRAMEWORK_BOT_APP_ID --repo "$REPO" --body "$APP_ID"
 }
