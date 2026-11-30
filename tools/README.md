@@ -9,7 +9,7 @@ Check logic for the Solo Development Framework, in C#. This is gate code: a bug 
 | `src/FrameworkKit.Review/Policy` | Reads `policy/review.yaml`; rejects moving model aliases |
 | `src/FrameworkKit.Review/Prompts` | Loads prompt files; reads the version header and the closed rule catalog from the rule table |
 | `src/FrameworkKit.Review/Inputs` | Review inputs as XML-tagged sections; `RequestBuilder` renders them (**shared by real PR reviews and calibration**); untrusted content cannot open or close a harness tag; oversized inputs are "not reviewable" without a model call |
-| `src/FrameworkKit.Review/Model` | Messages API client over `HttpClient` (retries on 408/429/5xx/529; never retries 4xx); replay client for offline tests |
+| `src/FrameworkKit.Review/Model` | The two transports (Claude Code CLI on a subscription; Messages API over `HttpClient`, retrying 408/429/5xx/529), chosen per policy; replay client for offline tests |
 | `src/FrameworkKit.Review/Output` | Strict output parser; the gate computes the verdict from findings and never trusts the model's `verdict` |
 | `src/FrameworkKit.Review/Reviewer.cs` | One review: render → call → parse, retrying once on invalid output, then **errored** |
 | `src/FrameworkKit.Review/Calibration` | Case loading, scope planning, scoring (bipartite matching), runner with cache, report |
@@ -20,6 +20,32 @@ Check logic for the Solo Development Framework, in C#. This is gate code: a bug 
 | `src/FrameworkKit.Review/GitHub` | Minimal GitHub REST client (check runs, comments, PRs, issues) |
 | `src/FrameworkKit.Cli` | `fk calibrate` and `fk review-event` (packed as a dotnet tool named `fk`) |
 | `tests/FrameworkKit.Review.Tests` | xUnit tests, including end-to-end runs over the real seed cases with recorded responses |
+
+## Model transports
+
+`transport` in `policy/review.yaml` selects how the model is called. Reviews read it from the PR's base commit, like the rest of the policy.
+
+| | `claude-cli` | `api` (default when absent) |
+|---|---|---|
+| Credential | `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), or the machine's `claude` login | `ANTHROPIC_API_KEY` |
+| Paid by | The subscription's usage limits | API billing |
+| Pinned in the policy | `model`, `claude_cli.version`, `claude_cli.effort`, `max_output_tokens` | `model`, `max_output_tokens`, `temperature` |
+| Retries | The CLI's own | The harness: 408, 429, 5xx |
+
+How a `claude-cli` review runs:
+- One `claude -p` call: the prompt file as system prompt, the rendered change on stdin, an empty working folder, with `--safe-mode`, no setting sources, no tools, no MCP servers and no session storage.
+- With tools off the CLI would still read any file named as `@path` in its input, which a pull request controls. The harness switches the CLI's attachments off **and** puts a zero-width space before every `@` (removed again from the answer). `tools/tests/cli-isolation/probe.py` checks both against the real CLI and a local stand-in for the model; kit CI runs it. Run it before pinning a new CLI version: `python3 -I tools/tests/cli-isolation/probe.py --fk <path to the built FrameworkKit.Cli.dll>`.
+- The CLI's environment is an allow-list. It receives the subscription token and never the GitHub token or an API key.
+- The harness uses `claude` from `PATH` when it reports the pinned version; otherwise it installs `@anthropic-ai/claude-code@<version>` with npm into `FK_CLI_CACHE` (default: the local application data folder).
+- No verdict (the check waits, as in an outage) unless the CLI succeeds in exactly one turn and reports usage of the pinned model only. A usage limit, an expired token, a timeout (10 minutes) or a failed install all end this way.
+
+Differences from the `api` transport:
+- The CLI adds its own short system text and an environment note (including the date) to the request. Both can change between CLI versions, which is why the version is pinned and a change is calibrated.
+- `temperature` cannot be set.
+- An answer longer than `max_output_tokens` makes the CLI continue or give up, and either way it is reported as no verdict. The hourly retry will not cure it: split the change, or raise the limit by PR.
+- The `claude` options and switches used here are the CLI's, not a stable API contract. Before merging an upgrade, run the isolation probe against the new version and calibrate it. A project pinning a version the kit's CI has not probed is running it unchecked.
+
+Local calibration uses your signed-in `claude`: `dotnet run --project tools/src/FrameworkKit.Cli -- calibrate --candidate . --out out`.
 
 ## `fk calibrate`
 
@@ -36,7 +62,7 @@ fk calibrate --candidate <repo-root> --out <dir> [--current <repo-root> | --comp
 | 64 | usage or configuration error |
 
 Scope (`--scope auto`, the default with `--current`) is decided by diffing the two checkouts:
-- model or parameters changed → every case, compared;
+- model, parameters, transport, CLI version or effort changed → every case, compared;
 - a prompt changed → that prompt's cases, compared (and a warning if its version was not bumped);
 - a case new or changed while behavior is unchanged → candidate only; must pass or is reported as a known gap;
 - a case removed → reported as a loosening.

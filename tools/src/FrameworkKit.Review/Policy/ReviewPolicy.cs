@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using FrameworkKit.Review.Model;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -12,7 +14,8 @@ public sealed record ReviewPolicy(
     int MaxInputChars,
     CalibrationSettings Calibration,
     GateSettings Gate,
-    InputSettings Inputs)
+    InputSettings Inputs,
+    ClaudeCliSettings? Cli = null)
 {
     public static ReviewPolicy Load(string repoRoot)
     {
@@ -46,6 +49,7 @@ public sealed record ReviewPolicy(
         var o = dto.Outage ?? new OutageYaml();
         var l = dto.Limits ?? new LimitsYaml();
         var i = dto.PrInputs ?? new PrInputsYaml();
+        var cli = ParseTransport(dto);
 
         if (g.MinJustificationChars is < 1)
             throw new PolicyException("review.yaml: gate.min_justification_chars must be at least 1");
@@ -75,12 +79,47 @@ public sealed record ReviewPolicy(
                 l.ExcerptContextLines ?? 40,
                 (i.MapsDir ?? "maps").Trim('/'),
                 (i.SpecsDir ?? "specs").Trim('/'),
-                (i.FeedbackDir ?? "feedback").Trim('/')));
+                (i.FeedbackDir ?? "feedback").Trim('/')),
+            cli);
     }
+
+    /// <summary>Null for the Messages API (the default); the pinned CLI settings for <c>claude-cli</c>.</summary>
+    private static ClaudeCliSettings? ParseTransport(ReviewYaml dto)
+    {
+        switch (dto.Transport?.Trim())
+        {
+            case null or "" or "api":
+                return null;
+            case "claude-cli":
+                break;
+            default:
+                throw new PolicyException($"review.yaml: transport '{dto.Transport}' is unknown; use 'api' or 'claude-cli'");
+        }
+
+        // The version becomes part of a package spec that is installed and run: nothing but an exact version.
+        var version = dto.ClaudeCli?.Version?.Trim() ?? "";
+        if (!ExactVersion.IsMatch(version))
+            throw new PolicyException("review.yaml: claude_cli.version must pin an exact version, e.g. \"2.1.332\"");
+        var effort = dto.ClaudeCli?.Effort?.Trim() ?? "";
+        if (!Efforts.Contains(effort))
+            throw new PolicyException($"review.yaml: claude_cli.effort must be one of {string.Join(", ", Efforts)}");
+        // The CLI accepts short names ("sonnet", "opus") that move between models.
+        if (!FullModelId.IsMatch(dto.Model!.Trim()))
+            throw new PolicyException($"review.yaml: model '{dto.Model}' is not a full model ID such as 'claude-sonnet-5-5'");
+        if (dto.Parameters?.Temperature is not null)
+            throw new PolicyException("review.yaml: the claude-cli transport cannot set parameters.temperature; remove it");
+
+        return new ClaudeCliSettings(version, effort);
+    }
+
+    private static readonly string[] Efforts = ["low", "medium", "high", "xhigh", "max"];
+    private static readonly Regex ExactVersion = new(@"\A[0-9]+\.[0-9]+\.[0-9]+\z", RegexOptions.CultureInvariant);
+    private static readonly Regex FullModelId = new(@"\Aclaude-[a-z]+(-[a-z0-9]+)*-[0-9]+(-[0-9]+)*\z", RegexOptions.CultureInvariant);
 
     /// <summary>Identity of everything in the policy that changes how a review behaves.</summary>
     public string ModelFingerprint() =>
-        Hashing.Sha256($"{Model}|{Parameters.MaxOutputTokens}|{Parameters.Temperature?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}|{MaxInputChars}");
+        Hashing.Sha256($"{Model}|{Parameters.MaxOutputTokens}|{Parameters.Temperature?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}|{MaxInputChars}"
+                       + (Cli is null ? "" : $"|claude-cli|{Cli.Version}|{Cli.Effort}"));
 
     internal static bool LooksLikeMovingAlias(string model)
     {
@@ -98,6 +137,8 @@ public sealed record ReviewPolicy(
     {
         public int Version { get; set; }
         public string? Model { get; set; }
+        public string? Transport { get; set; }
+        public ClaudeCliYaml? ClaudeCli { get; set; }
         public ParametersYaml? Parameters { get; set; }
         public Dictionary<string, PromptYaml>? Prompts { get; set; }
         public LimitsYaml? Limits { get; set; }
@@ -105,6 +146,12 @@ public sealed record ReviewPolicy(
         public GateYaml? Gate { get; set; }
         public OutageYaml? Outage { get; set; }
         public PrInputsYaml? PrInputs { get; set; }
+    }
+
+    private sealed class ClaudeCliYaml
+    {
+        public string? Version { get; set; }
+        public string? Effort { get; set; }
     }
 
     private sealed class GateYaml

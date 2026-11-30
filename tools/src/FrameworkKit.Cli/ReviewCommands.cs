@@ -73,7 +73,7 @@ internal static class ReviewCommands
         var action = payload["action"]?.GetValue<string>();
 
         github ??= GitHubRestClient.FromEnvironment(o.Repository);
-        model ??= o.Replay is not null ? new ReplayModelClient(o.Replay) : AnthropicMessagesClient.FromEnvironment();
+        model ??= o.Replay is not null ? new ReplayModelClient(o.Replay) : TransportModelClient.FromEnvironment();
         var calibration = o.CalibrationReport is not null && File.Exists(o.CalibrationReport) ? File.ReadAllText(o.CalibrationReport) : null;
         var service = new PrReviewService(github, model, new GitRepository(o.Repo), o.Repository, clock, o.Out, o.Publish);
 

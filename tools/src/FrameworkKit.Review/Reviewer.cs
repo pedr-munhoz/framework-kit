@@ -27,7 +27,8 @@ public sealed class Reviewer(IModelClient client, ReviewPolicy policy)
             rendered.UserMessage!,
             policy.Parameters.MaxOutputTokens,
             policy.Parameters.Temperature,
-            traceTag);
+            traceTag,
+            policy.Cli);
 
         var maxAttempts = Math.Max(1, policy.Calibration.MaxAttemptsOnInvalidOutput);
         int inTok = 0, outTok = 0;

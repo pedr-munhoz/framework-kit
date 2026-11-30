@@ -17,7 +17,7 @@ public static class Program
           --prompt <key>          limit to a prompt (repeatable)
           --case <id>             limit to a case (repeatable)
           --cache <dir>           reuse results keyed by harness, model, prompt and case content
-          --replay <dir>          use recorded responses instead of the API (offline testing only)
+          --replay <dir>          use recorded responses instead of the model (offline testing only)
           --out <dir>             writes report.json, report.md and raw/
 
         Exit codes: 0 ok, 1 regression, 2 errored (incomplete measurement), 64 usage or configuration error.
@@ -75,7 +75,7 @@ public static class Program
         Console.WriteLine($"calibration: {plan.Cases.Count} case(s) in scope, {candidate.Policy.Calibration.RunsPerCase} run(s) each" +
                           (current is null ? "" : $", {plan.Cases.Count(c => c.CompareWithCurrent)} compared with current"));
 
-        client ??= o.Replay is not null ? new ReplayModelClient(o.Replay) : AnthropicMessagesClient.FromEnvironment();
+        client ??= o.Replay is not null ? new ReplayModelClient(o.Replay) : TransportModelClient.FromEnvironment();
 
         Directory.CreateDirectory(o.Out);
         var runner = new CalibrationRunner(client, o.Cache, Path.Combine(o.Out, "raw"), Console.Out);

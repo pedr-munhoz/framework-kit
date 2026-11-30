@@ -39,7 +39,7 @@ public class EndToEndTests : IDisposable
     public async Task A_candidate_model_that_misses_a_plant_the_current_one_catches_is_a_regression()
     {
         using var candidate = new KitCopy();
-        candidate.Replace("policy/review.yaml", "model: claude-opus-5-5", "model: claude-sonnet-5-5");
+        candidate.Replace("policy/review.yaml", "model: claude-sonnet-5-5", "model: claude-opus-5-5");
 
         var exit = await Program.Calibrate(
             Options(candidate.Root, Make.Replay("regression"), _out, current: Kit.Root), CancellationToken.None);
@@ -121,11 +121,14 @@ public class EndToEndTests : IDisposable
         Assert.Equal(64, await Program.Main(["calibrate", "--out", _out]));
         Assert.Equal(64, await Program.Main(["calibrate", "--candidate", Kit.Root, "--out", _out, "--scope", "auto"]));
 
+        // The api transport without its key: no network, and no CLI of the machine running the tests.
+        using var api = new KitCopy();
+        api.Replace("policy/review.yaml", "transport: claude-cli", "transport: api");
         var previousKey = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
         Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", null);
         try
         {
-            Assert.Equal(2, await Program.Main(["calibrate", "--candidate", Kit.Root, "--out", _out, "--case", "SPEC-002"]));
+            Assert.Equal(2, await Program.Main(["calibrate", "--candidate", api.Root, "--out", _out, "--case", "SPEC-002"]));
         }
         finally
         {
