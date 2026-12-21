@@ -161,7 +161,7 @@ internal sealed class ScriptedModel(Func<ModelRequest, string> respond) : IModel
     public static string Clean(ModelRequest r) => Response(PromptOf(r) switch
     {
         "spec" => "spec-review@1",
-        "framework" => "framework-change-review@1",
+        "framework" => "framework-change-review@2",
         _ => "code-review@1",
     });
 }

@@ -33,7 +33,7 @@ prompts:
     context_policy: ["policy/protected-paths.yaml", "policy/flags.yaml", "policy/migrations.yaml", "policy/adoption.yaml"]
   framework:
     file: prompts/framework-change-review.md
-    version: 1
+    version: 2
     applies_to:
       - "policy/**"
       - "prompts/**"
