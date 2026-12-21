@@ -65,7 +65,7 @@ jobs:
     steps:
       - name: framework-bot token
         id: bot
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.framework-bot-app-id }}
           private-key: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
@@ -108,7 +108,7 @@ jobs:
 
       - name: Restore result cache
         if: inputs.mode == 'pr'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .fk-cache
           key: fk-calibration-${{ github.event.pull_request.number }}-${{ github.run_id }}
@@ -118,7 +118,7 @@ jobs:
 
       - name: Restore last saved report
         if: inputs.mode == 'drift'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .fk-weekly
           key: fk-weekly-report-${{ github.run_id }}
@@ -174,7 +174,7 @@ jobs:
 
       - name: Save result cache
         if: always() && inputs.mode == 'pr'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .fk-cache
           key: fk-calibration-${{ github.event.pull_request.number }}-${{ github.run_id }}
@@ -183,7 +183,7 @@ jobs:
         if: always() && inputs.mode == 'drift' && hashFiles('out/report.json') != ''
         run: mkdir -p .fk-weekly && cp out/report.json .fk-weekly/report.json
 
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         if: always() && inputs.mode == 'drift' && hashFiles('out/report.json') != ''
         with:
           path: .fk-weekly
@@ -191,7 +191,7 @@ jobs:
 
       - name: Upload report and raw outputs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: calibration-report
           path: out/
