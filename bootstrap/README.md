@@ -4,7 +4,7 @@ Scripts that set up repositories to run the kit's gates. Today: the **sandbox** 
 
 ## Before you run it (manual, needs your accounts)
 
-1. The kit repository exists on GitHub, contains this kit, and has the tag you will pin (e.g. `v0.2.0`).
+1. The kit repository exists on GitHub, contains this kit, and has the tag you will pin (e.g. `v0.2.6`).
 2. The model credential for the policy's `transport`:
    - `claude-cli` (the kit default): a token from `claude setup-token`, run on your machine while signed in to your Claude subscription. It is valid for one year. Keep paid extra usage turned off: the subscription's usage limit is then the spending cap.
    - `api`: an Anthropic API key with a **hard spend limit** set in the Console.
@@ -19,7 +19,7 @@ Scripts that set up repositories to run the kit's gates. Today: the **sandbox** 
 ```bash
 bootstrap/bootstrap-sandbox.sh \
   --repo you/framework-sandbox \
-  --kit-repo you/framework-kit --kit-ref v0.2.0 \
+  --kit-repo you/framework-kit --kit-ref v0.2.6 \
   --app-id 123456 --private-key ~/Downloads/framework-bot.private-key.pem
 ```
 
