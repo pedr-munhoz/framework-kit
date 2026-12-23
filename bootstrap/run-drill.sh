@@ -128,6 +128,15 @@ if ! dry; then
 fi
 
 run git add -A
+# Run again after its merge, a drill's files already match the base: add a marker line so there is a commit.
+if ! dry && [ "$EXISTING_BRANCH" != "1" ] && git diff --cached --quiet; then
+  marker_file="$(find "$DRILL_DIR/files" -type f -name '*.cs' -print 2>/dev/null | sort | head -1)"
+  [ -n "$marker_file" ] || die "drill $DRILL changes nothing on origin/$BASE"
+  marker_file="${marker_file#"$DRILL_DIR/files/"}"
+  printf '\n// drill %s run again: %s\n' "$DRILL" "$(date +%Y%m%d%H%M%S)" >> "$marker_file"
+  note "files already match origin/$BASE; added a marker line to $marker_file"
+  run git add -A
+fi
 run git -c "user.name=$LOGIN" -c "user.email=$LOGIN@users.noreply.github.com" commit -q -m "$COMMIT_MSG"
 run git push -q -u origin "$BRANCH"
 
