@@ -1,3 +1,4 @@
+using FrameworkKit.Review.Pr;
 using System.Text.Json.Nodes;
 using FrameworkKit.Review.Gate;
 using FrameworkKit.Review.Git;
@@ -26,6 +27,8 @@ internal static class ReviewCommands
           schedule / workflow_dispatch                                    → retry reviews that could not reach a verdict
 
           --calibration-report <file>   report.md from the calibration job, given to the framework-change review
+          --kit <dir> --kit-repository <owner/name>
+                                        kit checkout with tags, to show the review what a new kit version changes
           --out <dir>                   writes review-record.json, gate.md, override-trail.json
           --replay <dir>                recorded model responses (offline testing only)
           --no-publish                  do not write checks or comments (dry run)
@@ -35,11 +38,12 @@ internal static class ReviewCommands
 
     internal sealed record Options(
         string EventName, string EventPath, string Repo, string Repository,
-        string? CalibrationReport, string? Out, string? Replay, bool Publish)
+        string? CalibrationReport, string? Out, string? Replay, bool Publish,
+        string? Kit = null, string? KitRepository = null)
     {
         public static Options Parse(string[] args)
         {
-            string? name = null, path = null, repo = null, repository = null, cal = null, outDir = null, replay = null;
+            string? name = null, path = null, repo = null, repository = null, cal = null, outDir = null, replay = null, kit = null, kitRepository = null;
             var publish = true;
             for (var i = 0; i < args.Length; i++)
             {
@@ -53,6 +57,8 @@ internal static class ReviewCommands
                     case "--calibration-report": cal = Next(); break;
                     case "--out": outDir = Next(); break;
                     case "--replay": replay = Next(); break;
+                    case "--kit": kit = Next(); break;
+                    case "--kit-repository": kitRepository = Next(); break;
                     case "--no-publish": publish = false; break;
                     default: throw new UsageException($"unknown option '{args[i]}'");
                 }
@@ -62,7 +68,7 @@ internal static class ReviewCommands
                 path ?? throw new UsageException("--event-path is required"),
                 repo ?? throw new UsageException("--repo is required"),
                 repository ?? throw new UsageException("--repository is required"),
-                cal, outDir, replay, publish);
+                cal, outDir, replay, publish, kit, kitRepository);
         }
     }
 
@@ -75,7 +81,8 @@ internal static class ReviewCommands
         github ??= GitHubRestClient.FromEnvironment(o.Repository);
         model ??= o.Replay is not null ? new ReplayModelClient(o.Replay) : TransportModelClient.FromEnvironment();
         var calibration = o.CalibrationReport is not null && File.Exists(o.CalibrationReport) ? File.ReadAllText(o.CalibrationReport) : null;
-        var service = new PrReviewService(github, model, new GitRepository(o.Repo), o.Repository, clock, o.Out, o.Publish);
+        var service = new PrReviewService(github, model, new GitRepository(o.Repo), o.Repository, clock, o.Out, o.Publish,
+            o.KitRepository is null ? null : new KitSource(o.KitRepository, o.Kit is null ? null : new GitRepository(o.Kit)));
 
         switch (o.EventName)
         {

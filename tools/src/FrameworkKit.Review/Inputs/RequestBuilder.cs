@@ -62,7 +62,7 @@ public static partial class RequestBuilder
         if (sb.Length > 0 && sb[^1] != '\n') sb.Append('\n');
     }
 
-    [GeneratedRegex(@"</?(?:pr_metadata|story|example_map|specs|existing_specs|commits|policy|related_policy|feedback_records|calibration_results|diff|changed_files|file)(?=[\s/>])",
+    [GeneratedRegex(@"</?(?:pr_metadata|story|example_map|specs|existing_specs|commits|policy|related_policy|feedback_records|calibration_results|kit_changes|diff|changed_files|file)(?=[\s/>])",
         RegexOptions.IgnoreCase)]
     private static partial Regex HarnessTagToken();
 }

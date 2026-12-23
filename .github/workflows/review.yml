@@ -83,6 +83,7 @@ jobs:
           repository: ${{ inputs.kit-repository }}
           ref: ${{ inputs.kit-ref }}
           path: kit
+          fetch-depth: 0   # every tag, to compare kit versions when a PR moves the pin
           persist-credentials: false
 
       - uses: actions/setup-dotnet@v5
@@ -127,12 +128,15 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KIT_REPOSITORY: ${{ inputs.kit-repository }}
         run: |
           set +e
           dotnet fk-bin/FrameworkKit.Cli.dll review-event \
             --event-name "$GITHUB_EVENT_NAME" \
             --event-path "$GITHUB_EVENT_PATH" \
             --repo repo \
+            --kit kit \
+            --kit-repository "$KIT_REPOSITORY" \
             --repository "$GITHUB_REPOSITORY" \
             --calibration-report calibration-report/report.md \
             --out out

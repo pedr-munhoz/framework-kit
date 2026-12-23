@@ -35,7 +35,8 @@ public sealed class PrReviewService(
     string repository,
     Func<DateTimeOffset>? clock = null,
     string? outDir = null,
-    bool publish = true)
+    bool publish = true,
+    KitSource? kit = null)
 {
     private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
 
@@ -165,7 +166,7 @@ public sealed class PrReviewService(
     {
         var files = git.ChangedFiles(context.BaseSha, context.HeadSha);
         var routed = PromptRouter.Route(files, policy);
-        var builder = new PrInputBuilder(git, policy);
+        var builder = new PrInputBuilder(git, policy, kit);
         var reviewer = new Reviewer(model, policy);
 
         var reviews = new List<PromptReview>();

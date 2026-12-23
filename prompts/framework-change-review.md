@@ -12,6 +12,7 @@ The CI job gives you these sections, each in its own XML tag:
 
 - `<pr_metadata>` — title, labels, PR description, and any cited feedback records.
 - `<feedback_records>` — the Outcome B records (Layer 6) the PR cites, if any, with their evidence.
+- `<kit_changes>` — present only when the PR moves the pinned framework-kit version: the difference between the two kit versions in the CI workflows and harness source. The CI job takes it from the kit repository, not from the author. It is code that will run this project's gates, so judge it under F1 and F7 like the diff. If it says the versions could not be compared, or the diff was too large to include, report that in `not_reviewable`.
 - `<diff>` — the unified diff of the PR.
 - `<changed_files>` — full pre-change and post-change content of every changed framework file.
 - `<calibration_results>` — present only when the review model or a review prompt changes: per-case results for the current and the candidate configuration.
