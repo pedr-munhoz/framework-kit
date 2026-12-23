@@ -106,6 +106,21 @@ jobs:
           name: calibration-report
           path: calibration-report
 
+      # An edited description re-runs the review without a calibration job. Reuse the result already
+      # published for this head, accepting only a check run written by framework-bot. Skipped when the
+      # base branch changed, which makes that result stale.
+      - name: Get the calibration report already published for this head
+        if: github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          APP_ID: ${{ inputs.framework-bot-app-id }}
+        run: |
+          mkdir -p calibration-report
+          gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=review-calibration&app_id=$APP_ID&filter=latest" \
+            --jq '.check_runs[0].output.summary // empty' > calibration-report/report.md
+          [ -s calibration-report/report.md ] || rm calibration-report/report.md
+
       - name: Review
         id: review
         env:
