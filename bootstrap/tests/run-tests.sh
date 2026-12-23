@@ -181,6 +181,14 @@ drill "$T/d02m.out" 02; code=$?
 check "drill 02 runs again after its merge" [ "$code" = 0 ] || cat "$T/d02m.out"
 check "  ...by adding a marker line" contains "$T/d02m.out" "added a marker line"
 
+# Repeat runs within one second must still get distinct branches: freeze the clock.
+mkdir -p "$T/frozen"; printf '#!/bin/sh\necho 20000101000000\n' > "$T/frozen/date"; chmod +x "$T/frozen/date"
+for n in 1 2 3; do
+  PATH="$T/frozen:$PATH" drill "$T/same-second-$n.out" 02; code=$?
+  check "drill 02 re-run $n within one second" [ "$code" = 0 ] || cat "$T/same-second-$n.out"
+done
+check "  ...each on its own branch" [ "$(git --git-dir="$FAKE_REMOTE" for-each-ref 'refs/heads/drill/02-publication-year-20000101000000*' | wc -l)" = 3 ]
+
 echo "lib.sh"
 # shellcheck source=/dev/null
 source "$BOOT/lib.sh"

@@ -88,7 +88,12 @@ if [ "$EXISTING_BRANCH" = "1" ]; then
 else
   # A drill can be run again (drill 6 reuses drill 2): pick a fresh branch name if this one exists.
   if ! dry && git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
-    BRANCH="$BRANCH-$(date +%Y%m%d%H%M%S)"
+    stamped="$BRANCH-$(date +%Y%m%d%H%M%S)"
+    BRANCH="$stamped" n=1
+    # The stamp is to the second, so a quick second run can find it taken too.
+    while git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; do
+      n=$((n + 1)); BRANCH="$stamped-$n"
+    done
     note "branch exists; using $BRANCH"
   fi
   run git checkout -q -b "$BRANCH" "origin/$BASE"
