@@ -21,7 +21,7 @@ public class TransportPolicyTests
     {
         var policy = Load();
 
-        Assert.Equal("claude-sonnet-5-5", policy.Model);
+        Assert.Equal("claude-sonnet-5-6", policy.Model);
         Assert.Equal(new ClaudeCliSettings("2.1.332", "medium"), policy.Cli);
         Assert.Null(policy.Parameters.Temperature);
     }
@@ -35,7 +35,7 @@ public class TransportPolicyTests
 
         Assert.Null(policy.Cli);
         Assert.Equal(
-            Hashing.Sha256(string.Create(CultureInfo.InvariantCulture, $"claude-sonnet-5-5|8000|-|{policy.MaxInputChars}")),
+            Hashing.Sha256(string.Create(CultureInfo.InvariantCulture, $"claude-sonnet-5-6|8000|-|{policy.MaxInputChars}")),
             policy.ModelFingerprint());
     }
 
@@ -75,11 +75,11 @@ public class TransportPolicyTests
     [InlineData("opus")]
     [InlineData("opusplan")]
     [InlineData("claude-sonnet")]
-    [InlineData("claude-sonnet-5-5[1m]")]
+    [InlineData("claude-sonnet-5-6[1m]")]
     public void The_cli_needs_a_full_model_id(string model)
     {
         Assert.Throws<PolicyException>(() =>
-            Load(k => k.Replace("policy/review.yaml", "model: claude-sonnet-5-5", $"model: \"{model}\"")));
+            Load(k => k.Replace("policy/review.yaml", "model: claude-sonnet-5-6", $"model: \"{model}\"")));
     }
 
     [Theory]
@@ -88,7 +88,7 @@ public class TransportPolicyTests
     [InlineData("claude-fable-5")]
     public void Full_model_ids_are_accepted(string model)
     {
-        Assert.Equal(model, Load(k => k.Replace("policy/review.yaml", "model: claude-sonnet-5-5", $"model: {model}")).Model);
+        Assert.Equal(model, Load(k => k.Replace("policy/review.yaml", "model: claude-sonnet-5-6", $"model: {model}")).Model);
     }
 
     [Fact]

@@ -34,7 +34,7 @@ Required
   --private-key FILE       framework-bot private key (.pem)
 
 Options
-  --kit-ref REF            kit tag the sandbox's workflows pin (default: v0.2.0)
+  --kit-ref REF            kit tag the sandbox's workflows pin (default: v0.2.6)
   --kit-dir DIR            local kit checkout to seed from (default: this script's kit)
   --developer LOGIN        the only account whose /approve, /override and /defer count (default: your gh login)
   --branch NAME            default branch (default: main)
@@ -53,7 +53,7 @@ never printed.
 EOF
 }
 
-REPO="" KIT_REPO="" KIT_REF="v0.2.0" APP_ID="" PRIVATE_KEY="" DEVELOPER="" BRANCH="main"
+REPO="" KIT_REPO="" KIT_REF="v0.2.6" APP_ID="" PRIVATE_KEY="" DEVELOPER="" BRANCH="main"
 KIT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REUSE=0 DRILL_ISSUES=1 YES=0 KEEP_WORKDIR=0
 

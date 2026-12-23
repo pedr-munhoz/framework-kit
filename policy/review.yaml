@@ -5,7 +5,7 @@ version: 1
 # Exact, versioned model ID. Never an alias that can move ("latest", "-latest", undated family names).
 # Changing this value is a framework-change PR that must include calibration results
 # for the current and the candidate model (see calibration/README.md).
-model: claude-sonnet-5-5   # TODO on adoption: confirm this is a fixed snapshot ID, not a moving alias
+model: claude-sonnet-5-6
 
 # How the model is called.
 #   claude-cli  Claude Code, signed in with a Claude subscription (CI secret CLAUDE_CODE_OAUTH_TOKEN)

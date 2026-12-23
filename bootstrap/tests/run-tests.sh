@@ -57,6 +57,20 @@ check "seed: no placeholders left" bash -c "! grep -rqE '__[A-Z_]+__|developer_l
 check "seed: 8 drill issue templates" [ "$(find "$SEED/.github/ISSUE_TEMPLATE" -name '*.md' | wc -l)" = 8 ]
 check "seed: kit calibration cases included" [ -f "$SEED/calibration/cases/CODE-010/case.yaml" ]
 
+echo "bootstrap-sandbox: default kit ref"
+# The script seeds policy, prompts and cases from this checkout, so its default tag must be this harness.
+VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$BOOT/../tools/Directory.Build.props")"
+check "the harness version is readable" [ -n "$VERSION" ]
+new_env default-ref
+PATH="$HERE/fakebin:$PATH" bash "$BOOT/bootstrap-sandbox.sh" --repo dev/sandbox --kit-repo dev/framework-kit \
+  --app-id 123456 --private-key "$T/key.pem" --yes --dry-run --keep-workdir > "$T/default.out" 2>&1; code=$?
+check "dry run without --kit-ref succeeds" [ "$code" = 0 ]
+DEFAULT_SEED="$(sed -n 's/^    seed prepared in //p' "$T/default.out")"
+check "default kit ref matches the harness version (v$VERSION)" \
+  contains "$DEFAULT_SEED/.github/workflows/ai-review.yml" "uses: dev/framework-kit/.github/workflows/review.yml@v$VERSION"
+check "usage names the same default" \
+  bash -c "bash '$BOOT/bootstrap-sandbox.sh' --help | grep -qF -- '(default: v$VERSION)'"
+
 echo "bootstrap-sandbox: real run against fake GitHub"
 new_env real
 boot "$T/real.out"; code=$?
