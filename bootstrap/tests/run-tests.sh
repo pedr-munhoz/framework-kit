@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Tests for the bootstrap scripts: dry runs, and real runs against a fake gh and a local bare git remote.
+# A developer's identity overrides would replace the ones the tests expect.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BOOT="$HERE/.."
