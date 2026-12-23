@@ -71,8 +71,8 @@ public class PrReviewServiceTests : IDisposable
         await Service(model).ReviewPullRequestAsync(8, "## calibration report", CancellationToken.None);
 
         var fw = Assert.Single(model.Requests).UserMessage;
-        Assert.Contains("<file path=\"policy/checks.yaml\" version=\"before\">\nversion: 3\ncommit_deterministic:", fw);
-        Assert.Contains("<file path=\"policy/checks.yaml\" version=\"after\">\nversion: 3\nenvironment_driven:", fw);
+        Assert.Contains("<file path=\"policy/checks.yaml\" version=\"before\">\n1| version: 3\n2| commit_deterministic:", fw);
+        Assert.Contains("<file path=\"policy/checks.yaml\" version=\"after\">\n1| version: 3\n2| environment_driven:", fw);
         Assert.Contains("<related_policy>", fw);
         Assert.DoesNotContain("<file path=\"policy/checks.yaml\">", fw);   // changed files are not repeated as context
         Assert.Contains("<file path=\"policy/review.yaml\">", fw);
@@ -107,7 +107,7 @@ public class PrReviewServiceTests : IDisposable
         var head = CodeAndSpecChange();
         _gh.AddPr(7, _repo.BaseSha, head);
         var model = new ScriptedModel(r => ScriptedModel.PromptOf(r) == "code"
-            ? ScriptedModel.Response("code-review@1", ("C1", "blocking", "src/Catalogue/Books/AddBook.cs", 2, "AddBook(PublicationYearRule rule)"))
+            ? ScriptedModel.Response("code-review@2", ("C1", "blocking", "src/Catalogue/Books/AddBook.cs", 2, "AddBook(PublicationYearRule rule)"))
             : ScriptedModel.Clean(r));
 
         var first = await Service(model).ReviewPullRequestAsync(7, null, CancellationToken.None);
@@ -134,7 +134,7 @@ public class PrReviewServiceTests : IDisposable
         var head = CodeAndSpecChange();
         _gh.AddPr(7, _repo.BaseSha, head);
         var model = new ScriptedModel(r => ScriptedModel.PromptOf(r) == "code"
-            ? ScriptedModel.Response("code-review@1", ("C1", "blocking", "src/Catalogue/Books/AddBook.cs", 2, "AddBook(PublicationYearRule rule)"))
+            ? ScriptedModel.Response("code-review@2", ("C1", "blocking", "src/Catalogue/Books/AddBook.cs", 2, "AddBook(PublicationYearRule rule)"))
             : ScriptedModel.Clean(r));
         var first = await Service(model).ReviewPullRequestAsync(7, null, CancellationToken.None);
         var fp = first.Decision.Unresolved[0].Finding.Fingerprint;
@@ -183,7 +183,7 @@ public class PrReviewServiceTests : IDisposable
         _gh.CommitPrs[merge] = [7];
         _gh.Comment(7, "/override 0123456789ab Overrides on the PR must not carry over");
         var model = new ScriptedModel(r => ScriptedModel.PromptOf(r) == "code"
-            ? ScriptedModel.Response("code-review@1", ("C1", "blocking", "src/Catalogue/Books/AddBook.cs", 2, "x"))
+            ? ScriptedModel.Response("code-review@2", ("C1", "blocking", "src/Catalogue/Books/AddBook.cs", 2, "x"))
             : ScriptedModel.Clean(r));
 
         var outcome = await Service(model).ReviewDeferredMergeAsync(merge, CancellationToken.None);

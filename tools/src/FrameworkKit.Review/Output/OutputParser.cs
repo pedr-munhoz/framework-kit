@@ -1,3 +1,4 @@
+using FrameworkKit.Review.Inputs;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -108,7 +109,8 @@ public static partial class OutputParser
             severity,
             OptionalString(f, "file"),
             line,
-            OptionalString(f, "evidence") ?? OptionalString(f, "after") ?? OptionalString(f, "before"),
+            (OptionalString(f, "evidence") ?? OptionalString(f, "after") ?? OptionalString(f, "before")) is { } quoted
+                ? LineNumbers.Strip(quoted) : null,
             f.ToJsonString());
     }
 

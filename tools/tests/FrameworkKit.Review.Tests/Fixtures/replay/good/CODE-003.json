@@ -1,6 +1,6 @@
 ```json
 {
-  "prompt": "code-review@1",
+  "prompt": "code-review@2",
   "verdict": "block",
   "findings": [
     {

@@ -181,7 +181,7 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
 
     private string Shorten(string content, ChangedFile f, PrContext pr, bool newSide)
     {
-        if (content.Length <= policy.Inputs.MaxFileChars) return content;
+        if (content.Length <= policy.Inputs.MaxFileChars) return LineNumbers.Add(content);
         var ranges = Excerpter.HunkRanges(git.Diff(pr.BaseSha, pr.HeadSha, [f.Path, f.OldPath]), newSide);
         return Excerpter.Apply(content, ranges, policy.Inputs.MaxFileChars, policy.Inputs.ExcerptContextLines);
     }

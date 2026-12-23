@@ -66,7 +66,7 @@ public static class CaseInputLoader
                     }
                 }
             }
-            docs.Add(new InputDocument(rel, Read(file), version));
+            docs.Add(new InputDocument(rel, versioned ? LineNumbers.AddToCaseFile(Read(file)) : Read(file), version));
         }
 
         return docs
