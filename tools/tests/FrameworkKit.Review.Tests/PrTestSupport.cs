@@ -57,6 +57,9 @@ internal sealed class TempRepo : IDisposable
         var psi = new ProcessStartInfo("git") { WorkingDirectory = Root, RedirectStandardOutput = true, RedirectStandardError = true };
         psi.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         psi.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
+        // A developer's identity overrides would replace the authors the tests set.
+        foreach (var name in psi.Environment.Keys.Where(k => k.StartsWith("GIT_AUTHOR_", StringComparison.Ordinal) || k.StartsWith("GIT_COMMITTER_", StringComparison.Ordinal)).ToList())
+            psi.Environment.Remove(name);
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEnd();
@@ -161,7 +164,7 @@ internal sealed class ScriptedModel(Func<ModelRequest, string> respond) : IModel
     public static string Clean(ModelRequest r) => Response(PromptOf(r) switch
     {
         "spec" => "spec-review@1",
-        "framework" => "framework-change-review@2",
+        "framework" => "framework-change-review@3",
         _ => "code-review@1",
     });
 }

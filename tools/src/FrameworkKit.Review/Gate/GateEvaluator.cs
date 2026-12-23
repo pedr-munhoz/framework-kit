@@ -117,7 +117,7 @@ public static class GateEvaluator
         return null;
     }
 
-    private static string Hours(TimeSpan t) => t.TotalHours.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Hours(TimeSpan t) => t.TotalHours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string Title(int unresolved, int notReviewable, string? suffix)
     {

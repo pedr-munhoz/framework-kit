@@ -33,7 +33,7 @@ prompts:
     context_policy: ["policy/protected-paths.yaml", "policy/flags.yaml", "policy/migrations.yaml", "policy/adoption.yaml"]
   framework:
     file: prompts/framework-change-review.md
-    version: 2
+    version: 3
     applies_to:
       - "policy/**"
       - "prompts/**"
@@ -61,7 +61,7 @@ gate:
 
 outage:
   retry_backoff_minutes: [1, 5, 15, 60]
-  deferral_threshold_hours: 24      # raising this value loosens a gate
+  deferral_threshold_hours: 24      # lowering this value loosens a gate
   deferral_label: "ai-review-deferred"
   # Deferral also needs a developer comment "/defer <justification>". The review then re-runs on the
   # merge commit as soon as the service returns; a blocking finding there is a commit-deterministic failure.

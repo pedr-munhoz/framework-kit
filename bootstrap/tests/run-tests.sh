@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Tests for the bootstrap scripts: dry runs, and real runs against a fake gh and a local bare git remote.
+# A developer's identity overrides would replace the ones the tests expect.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BOOT="$HERE/.."
@@ -158,6 +160,12 @@ PATH="$HERE/fakebin:$PATH" bash "$BOOT/run-drill.sh" 04 --repo dev/sandbox --dry
 check "drill dry run succeeds" [ $? = 0 ]
 check "drill dry run prints the PR it would open" contains "$T/ddry.out" "+ gh pr create --repo dev/sandbox --base main --head drill/04-pagination"
 check "drill dry run makes no gh calls" [ ! -s "$FAKE_GH_LOG" ]
+
+# As after a merge: main already holds drill 02's files.
+git --git-dir="$FAKE_REMOTE" update-ref refs/heads/main "refs/heads/drill/02-publication-year^"   # without drill 03's commit
+drill "$T/d02m.out" 02; code=$?
+check "drill 02 runs again after its merge" [ "$code" = 0 ] || cat "$T/d02m.out"
+check "  ...by adding a marker line" contains "$T/d02m.out" "added a marker line"
 
 echo "lib.sh"
 # shellcheck source=/dev/null

@@ -12,7 +12,7 @@ namespace FrameworkKit.Review.Pr;
 /// AI-review design doc. All repository content is read from git objects at the PR's head (or base)
 /// commit, never from the working tree, so local edits or untracked files cannot leak into a review.
 /// </summary>
-public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy policy)
+public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy policy, KitSource? kit = null)
 {
     public ReviewInput Build(string promptKey, IReadOnlyList<ChangedFile> files, PrContext pr, string? calibrationReport = null)
     {
@@ -33,6 +33,8 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
                 AddFeedbackRecords(sections, pr);
                 if (calibrationReport is not null)
                     sections.Add(Section.OfText("calibration_results", calibrationReport));
+                if (kit is not null && KitChanges.Describe(git, kit, files, pr.BaseSha, pr.HeadSha, policy.MaxInputChars / 2) is { } changes)
+                    sections.Add(Section.OfText("kit_changes", changes));
                 break;
 
             default: // code, and any project-defined prompt

@@ -61,6 +61,10 @@ public sealed class GitRepository(string workTree)
         return Run(["diff", "--no-color", "--no-ext-diff", "-M", $"{baseRev}...{headRev}", "--", .. list]);
     }
 
+    /// <summary>Diff between two commits as they are (no merge base), restricted to the given pathspecs.</summary>
+    public string DiffBetween(string fromRev, string toRev, IReadOnlyList<string> pathspecs, bool stat = false) =>
+        Run(["diff", "--no-color", "--no-ext-diff", "--no-textconv", stat ? "--stat" : "-p", fromRev, toRev, "--", .. pathspecs]);
+
     /// <summary>The latest <paramref name="count"/> first-parent commits of a revision, newest first.</summary>
     public IReadOnlyList<string> RecentCommits(string rev, int count) =>
         Run("rev-list", "--first-parent", $"--max-count={count}", rev)

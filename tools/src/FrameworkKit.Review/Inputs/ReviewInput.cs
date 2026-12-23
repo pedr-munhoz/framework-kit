@@ -35,6 +35,7 @@ public static class SectionTags
         "related_policy",
         "feedback_records",
         "calibration_results",
+        "kit_changes",
         "diff",
         "changed_files",
     ];
