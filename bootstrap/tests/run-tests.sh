@@ -161,6 +161,12 @@ check "drill dry run succeeds" [ $? = 0 ]
 check "drill dry run prints the PR it would open" contains "$T/ddry.out" "+ gh pr create --repo dev/sandbox --base main --head drill/04-pagination"
 check "drill dry run makes no gh calls" [ ! -s "$FAKE_GH_LOG" ]
 
+# As after a merge: main already holds drill 02's files.
+git --git-dir="$FAKE_REMOTE" update-ref refs/heads/main refs/heads/drill/02-publication-year
+drill "$T/d02m.out" 02; code=$?
+check "drill 02 runs again after its merge" [ "$code" = 0 ] || cat "$T/d02m.out"
+check "  ...by adding a marker line" contains "$T/d02m.out" "added a marker line"
+
 echo "lib.sh"
 # shellcheck source=/dev/null
 source "$BOOT/lib.sh"
