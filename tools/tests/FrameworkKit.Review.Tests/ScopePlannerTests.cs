@@ -25,7 +25,7 @@ public class ScopePlannerTests
     public void A_model_change_compares_every_case()
     {
         using var kit = new KitCopy();
-        kit.Replace("policy/review.yaml", "model: claude-sonnet-5-5", "model: claude-opus-5-5");
+        kit.Replace("policy/review.yaml", "model: claude-sonnet-5-6", "model: claude-opus-5-5");
 
         var plan = Plan(kit);
 

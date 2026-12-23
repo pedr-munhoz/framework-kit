@@ -63,7 +63,7 @@ public class ConfigurationTests
     public void A_moving_model_alias_is_rejected(string model)
     {
         using var kit = new KitCopy();
-        kit.Replace("policy/review.yaml", "model: claude-sonnet-5-5", $"model: {model}");
+        kit.Replace("policy/review.yaml", "model: claude-sonnet-5-6", $"model: {model}");
 
         Assert.Throws<PolicyException>(() => ReviewPolicy.Load(kit.Root));
     }
