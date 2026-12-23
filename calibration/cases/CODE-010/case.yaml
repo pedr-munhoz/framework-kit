@@ -14,7 +14,8 @@ must_find:
     lines: [9, 10]
   - rule: C1
     file: src/Catalogue/Books/ListBooks.cs
-    lines: [12, 13]
+    lines: [12, 13]           # the check that lets a page past the last one through
+    also_lines: [[19, 24]]    # the query that then returns it empty
   - rule: C1
     file: src/Catalogue/Books/ListBooks.cs
     lines: [16, 17]

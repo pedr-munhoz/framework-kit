@@ -35,14 +35,16 @@ public sealed record CaseSpec(
         {
             if (string.IsNullOrWhiteSpace(e.Rule) || string.IsNullOrWhiteSpace(e.File))
                 throw new InvalidDataException($"{path}: must_find[{i}] needs rule and file");
-            (int, int)? lines = null;
-            if (e.Lines is { Count: > 0 } l)
-            {
-                if (l.Count != 2 || l[0] < 1 || l[1] < l[0])
-                    throw new InvalidDataException($"{path}: must_find[{i}].lines must be [first, last] with 1 <= first <= last");
-                lines = (l[0], l[1]);
-            }
-            return new Expectation(e.Rule, PathMatching.Normalize(e.File), lines);
+            (int First, int Last) Range(List<int> l, string key) =>
+                l.Count == 2 && l[0] >= 1 && l[1] >= l[0]
+                    ? (l[0], l[1])
+                    : throw new InvalidDataException($"{path}: must_find[{i}].{key} must be [first, last] with 1 <= first <= last");
+
+            (int, int)? lines = e.Lines is { Count: > 0 } main ? Range(main, "lines") : null;
+            var also = (e.AlsoLines ?? []).Select(l => Range(l, "also_lines")).ToList();
+            if (also.Count > 0 && lines is null)
+                throw new InvalidDataException($"{path}: must_find[{i}].also_lines needs lines");
+            return new Expectation(e.Rule, PathMatching.Normalize(e.File), lines, also);
         }).ToList();
 
         if (dto.MustNotBlock && mustFind.Count > 0)
@@ -92,14 +94,23 @@ public sealed record CaseSpec(
         public string? Rule { get; set; }
         public string? File { get; set; }
         public List<int>? Lines { get; set; }
+        public List<List<int>>? AlsoLines { get; set; }
     }
 }
 
 /// <param name="Lines">Inclusive line range; null for "something is missing" expectations, matched on rule and file only.</param>
-public sealed record Expectation(string Rule, string File, (int First, int Last)? Lines)
+/// <param name="AlsoLines">Further accepted ranges, for a defect with more than one reasonable location.</param>
+public sealed record Expectation(string Rule, string File, (int First, int Last)? Lines,
+    IReadOnlyList<(int First, int Last)>? AlsoLines = null)
 {
+    public bool AcceptsLine(int? line) =>
+        Lines is not { } main
+        || (line is { } n && (AlsoLines ?? []).Prepend(main).Any(r => n >= r.First && n <= r.Last));
+
     public override string ToString() =>
-        Lines is { } l ? $"{Rule} {File}:{l.First}-{l.Last}" : $"{Rule} {File}";
+        Lines is { } l
+            ? $"{Rule} {File}:{l.First}-{l.Last}{string.Concat((AlsoLines ?? []).Select(r => $" or {r.First}-{r.Last}"))}"
+            : $"{Rule} {File}";
 }
 
 public static class PathMatching

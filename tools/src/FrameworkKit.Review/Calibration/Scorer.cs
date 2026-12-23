@@ -65,7 +65,7 @@ public static class Scorer
         f.Severity == Severity.Blocking
         && f.Rule == e.Rule
         && PathMatching.Matches(f.File, e.File)
-        && (e.Lines is not { } l || (f.Line is { } line && line >= l.First && line <= l.Last));
+        && e.AcceptsLine(f.Line);
 
     /// <summary>
     /// Assigns each expectation a distinct finding (bipartite maximum matching by augmenting paths), so one
