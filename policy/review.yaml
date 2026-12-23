@@ -23,17 +23,17 @@ parameters:
 prompts:
   spec:
     file: prompts/spec-review.md
-    version: 1
+    version: 2
     applies_to: ["specs/**", "maps/**"]
     context_policy: ["policy/spec-denylist.txt"]
   code:
     file: prompts/code-review.md
-    version: 1
+    version: 2
     applies_to: ["src/**", "tests/**", "web/**", "migrations/**"]
     context_policy: ["policy/protected-paths.yaml", "policy/flags.yaml", "policy/migrations.yaml", "policy/adoption.yaml"]
   framework:
     file: prompts/framework-change-review.md
-    version: 3
+    version: 4
     applies_to:
       - "policy/**"
       - "prompts/**"

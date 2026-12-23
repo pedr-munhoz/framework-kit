@@ -87,6 +87,7 @@ Exit codes: 0 gate passes (or nothing to do), 1 blocked, 2 waiting on the servic
 
 Rules the job enforces:
 - **Policy and prompts come from the PR's base commit.** A PR cannot weaken the review it is reviewed by; a PR that changes them gets the framework-change review and calibration.
+- **Line numbers:** changed files reach the reviewer with each line numbered; numbers copied into quoted evidence are removed before fingerprinting.
 - **Kit version bumps:** when a PR moves the pinned kit version, the framework review also gets `<kit_changes>`, the difference between the two versions in the workflows and harness, read from the kit checkout.
 - **Routing:** a file goes to every prompt whose `applies_to` matches its new or old path; unclaimed files go to the code review.
 - **The record lives in the check run** written by the framework-bot App. Users cannot edit it, so overrides are applied to findings nobody can quietly remove.

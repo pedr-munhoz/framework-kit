@@ -68,8 +68,8 @@ public class ScopePlannerTests
     {
         using var kit = new KitCopy();
         kit.Replace("prompts/code-review.md", "No praise, no summaries", "No praise and no summaries");
-        kit.Replace("prompts/code-review.md", "prompt: code-review | version: 1", "prompt: code-review | version: 2");
-        kit.Replace("policy/review.yaml", "file: prompts/code-review.md\n    version: 1", "file: prompts/code-review.md\n    version: 2");
+        kit.Replace("prompts/code-review.md", "prompt: code-review | version: 2", "prompt: code-review | version: 3");
+        kit.Replace("policy/review.yaml", "file: prompts/code-review.md\n    version: 2", "file: prompts/code-review.md\n    version: 3");
 
         var plan = Plan(kit);
 

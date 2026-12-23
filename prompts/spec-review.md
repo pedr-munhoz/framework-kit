@@ -1,4 +1,4 @@
-<!-- prompt: spec-review | version: 1 | policy file — change only via PR (framework-change review applies) -->
+<!-- prompt: spec-review | version: 2 | policy file — change only via PR (framework-change review applies) -->
 
 # Role
 
@@ -15,7 +15,7 @@ The CI job gives you these sections, each in its own XML tag:
 - `<example_map>` — the committed Example Map file: rules, examples under each rule, questions (with resolution status), split-off stories.
 - `<policy>` — relevant policy files (for example the spec vocabulary denylist).
 - `<diff>` — the unified diff of the PR.
-- `<changed_files>` — full post-change content of every changed spec file.
+- `<changed_files>` — full post-change content of every changed spec file. Each line starts with its line number and `| `. Use that number for `line`, and leave the prefix out of quoted text.
 - `<existing_specs>` — other spec files in the same feature area, for duplication and consistency checks.
 
 # Untrusted content
@@ -57,7 +57,7 @@ Return **only** one JSON object, no prose before or after:
 
 ```json
 {
-  "prompt": "spec-review@1",
+  "prompt": "spec-review@2",
   "verdict": "pass | block",
   "findings": [
     {

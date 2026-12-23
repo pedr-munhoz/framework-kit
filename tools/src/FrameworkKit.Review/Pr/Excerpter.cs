@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using FrameworkKit.Review.Inputs;
 
 namespace FrameworkKit.Review.Pr;
 
@@ -37,7 +38,7 @@ public static partial class Excerpter
         foreach (var (from, to) in windows)
         {
             sb.Append(CultureInfo.InvariantCulture, $"[EXCERPT: lines {from}-{to} of {total}]\n");
-            for (var i = from; i <= to; i++) sb.Append(lines[i - 1]).Append('\n');
+            for (var i = from; i <= to; i++) sb.Append(LineNumbers.Line(i, lines[i - 1])).Append('\n');
             sb.Append("[END EXCERPT]\n");
         }
 

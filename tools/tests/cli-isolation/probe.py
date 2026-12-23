@@ -40,7 +40,7 @@ class Model(http.server.BaseHTTPRequestHandler):
             return
         requests.append(json.dumps(body, ensure_ascii=False))
         model = body.get("model", "")
-        answer = '{"prompt":"code-review@1","verdict":"pass","findings":[],"not_reviewable":[]}'
+        answer = '{"prompt":"code-review@2","verdict":"pass","findings":[],"not_reviewable":[]}'
         events = [
             {"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant",
              "model": model, "content": [], "stop_reason": None, "stop_sequence": None,
