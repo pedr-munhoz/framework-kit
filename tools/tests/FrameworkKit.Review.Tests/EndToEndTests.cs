@@ -68,6 +68,24 @@ public class EndToEndTests : IDisposable
     }
 
     [Fact]
+    public async Task A_regression_is_reported_until_the_case_passes_again()
+    {
+        var week1 = Path.Combine(_out, "week1");
+        Assert.Equal(0, await Program.Calibrate(Options(Kit.Root, Make.Replay("good"), week1), CancellationToken.None));
+
+        var previous = week1;
+        foreach (var week in new[] { "week2", "week3" })
+        {
+            var next = Path.Combine(_out, week);
+            var exit = await Program.Calibrate(
+                Options(Kit.Root, Make.Replay("regression"), next, compareTo: Path.Combine(previous, "report.json")),
+                CancellationToken.None);
+            Assert.Equal(1, exit);
+            previous = next;
+        }
+    }
+
+    [Fact]
     public async Task Drift_is_detected_against_a_previous_report()
     {
         var first = Path.Combine(_out, "week1");

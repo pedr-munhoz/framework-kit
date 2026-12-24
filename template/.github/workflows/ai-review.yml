@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  actions: read          # calibration reads its saved baseline report
   pull-requests: write
   issues: write
 
