@@ -19,8 +19,8 @@ internal static class ReviewCommands
     public const string Usage = """
         fk review-event --event-name <name> --event-path <file> --repo <checkout> --repository <owner/name> [options]
 
-          pull_request opened/synchronize/reopened/edited/ready_for_review → publish the approval check, run the reviews
-          pull_request labeled/unlabeled                                  → re-evaluate both checks (no model call)
+          pull_request_target opened/synchronize/reopened/edited/ready_for_review → publish the approval check, run the reviews
+          pull_request_target labeled/unlabeled                           → re-evaluate both checks (no model call)
           issue_comment created/edited/deleted on a PR, not by a bot      → re-evaluate both checks (no model call)
           push to the default branch                                      → post-merge re-review if the PR was deferred
           schedule / workflow_dispatch                                    → retry reviews that could not reach a verdict
@@ -74,6 +74,9 @@ internal static class ReviewCommands
     public static async Task<int> RunAsync(Options o, IGitHubApi? github, IModelClient? model,
         Func<DateTimeOffset>? clock, CancellationToken ct)
     {
+        if (o.EventName == "pull_request")
+            throw new UsageException("this kit version runs on pull_request_target: update .github/workflows/ai-review.yml from the kit template");
+
         var payload = JsonNode.Parse(File.ReadAllText(o.EventPath)) ?? new JsonObject();
         var action = payload["action"]?.GetValue<string>();
 
@@ -83,14 +86,14 @@ internal static class ReviewCommands
         var service = new PrReviewService(github, model, new GitRepository(o.Repo), o.Repository, clock, o.Out, o.Publish,
             o.KitRepository is null ? null : new KitSource(o.KitRepository, o.Kit is null ? null : new GitRepository(o.Kit)));
 
-        if (o.EventName is "pull_request" or "issue_comment"
+        if (o.EventName is "pull_request_target" or "issue_comment"
             && (payload["pull_request"]?["number"] ?? (payload["issue"]?["pull_request"] is null ? null : payload["issue"]?["number"])) is { } number
             && !await service.IsGatedAsync(number.GetValue<int>(), ct))
             return Nothing("the pull request is closed or does not target the default branch");
 
         switch (o.EventName)
         {
-            case "pull_request" when action is "opened" or "synchronize" or "reopened" or "edited" or "ready_for_review":
+            case "pull_request_target" when action is "opened" or "synchronize" or "reopened" or "edited" or "ready_for_review":
             {
                 var n = payload["pull_request"]!["number"]!.GetValue<int>();
                 // The approval check first: it is cheap, and a new head must show "awaiting approval" at once.
@@ -100,7 +103,7 @@ internal static class ReviewCommands
 
             // Every label or comment event reads all comments again and republishes both checks. GitHub keeps only
             // one run waiting per group, so the run that replaces another must cover what that one would have done.
-            case "pull_request" when action is "labeled" or "unlabeled":
+            case "pull_request_target" when action is "labeled" or "unlabeled":
                 return await ReevaluateBothAsync(service, payload["pull_request"]!["number"]!.GetValue<int>(), ct);
 
             case "issue_comment" when action is "created" or "edited" or "deleted":

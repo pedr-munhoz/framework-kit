@@ -14,7 +14,8 @@
 # satisfies a required check. The bot writes "review-calibration" only when calibration actually ran.
 #
 # Security: this workflow uses the model credential (subscription token or API key). It never runs for pull
-# requests from forks. On a PR, the candidate policy chooses the model and the exact Claude Code version.
+# requests from forks. Both secrets come from the project's "fk-review" environment. On a PR, the candidate
+# policy chooses the model and the exact Claude Code version.
 
 name: review-calibration
 
@@ -43,8 +44,8 @@ on:
         required: false
       ANTHROPIC_API_KEY:          # api
         required: false
-      FRAMEWORK_BOT_PRIVATE_KEY:
-        required: true
+      FRAMEWORK_BOT_PRIVATE_KEY:  # checked by the first step: an environment secret may be invisible to the caller
+        required: false
     outputs:
       outcome:
         description: "ok | regressed | errored"
@@ -65,9 +66,24 @@ jobs:
       actions: read   # the saved baseline report
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    environment:
+      name: fk-review
+      deployment: false
+    # pull_request_target gets a read-only cache by default. The result cache is written only by this job,
+    # which runs the pinned kit and treats the pull request as data.
+    cache-mode: write
     outputs:
       outcome: ${{ steps.run.outputs.outcome }}
     steps:
+      - name: Check the framework-bot key is available
+        env:
+          KEY: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::FRAMEWORK_BOT_PRIVATE_KEY is empty. Set it as a secret of the 'fk-review' environment (see bootstrap/README.md)."
+            exit 1
+          fi
+
       - name: framework-bot token
         id: bot
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3

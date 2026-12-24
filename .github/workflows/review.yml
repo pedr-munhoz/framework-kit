@@ -2,9 +2,9 @@
 # Called from a project repository; see template/.github/workflows/ai-review.yml.
 #
 # What it does, by event (decided in C#, `fk review-event`):
-#   pull_request opened/synchronize/reopened/edited/ready_for_review → publish "developer-approval"
+#   pull_request_target opened/synchronize/reopened/edited/ready_for_review → publish "developer-approval"
 #       (a new head starts unapproved), then run the reviews for the PR head
-#   pull_request labeled/unlabeled, issue_comment with /override or /defer → re-evaluate, no model call
+#   pull_request_target labeled/unlabeled, issue_comment with /override or /defer → re-evaluate, no model call
 #   issue_comment with /approve <sha> or /unapprove → re-evaluate "developer-approval", no model call
 #   push to the default branch → post-merge re-review when the merged PR had a deferred review
 #   schedule → retry reviews that could not reach a verdict (service unavailable): open PRs, and
@@ -17,6 +17,10 @@
 #     kit repository at the pinned tag.
 #   - The result is a check run written by the framework-bot GitHub App; nobody can edit its findings.
 #   - Never runs with secrets for pull requests from forks.
+#
+# Secrets: the model credential and the framework-bot key are secrets of the project's "fk-review"
+# environment, which only the default branch may use. They must not also exist as repository secrets.
+# The caller triggers on pull_request_target, so the workflow that runs is the default branch's.
 
 name: ai-review
 
@@ -39,8 +43,8 @@ on:
         required: false
       ANTHROPIC_API_KEY:          # api
         required: false
-      FRAMEWORK_BOT_PRIVATE_KEY:
-        required: true
+      FRAMEWORK_BOT_PRIVATE_KEY:  # checked by the first step: an environment secret may be invisible to the caller
+        required: false
     outputs:
       exit-code:
         value: ${{ jobs.review.outputs.exit-code }}
@@ -51,13 +55,25 @@ permissions:
 jobs:
   review:
     if: >-
-      github.event_name != 'pull_request' ||
+      !startsWith(github.event_name, 'pull_request') ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment:
+      name: fk-review
+      deployment: false
     outputs:
       exit-code: ${{ steps.review.outputs.exit-code }}
     steps:
+      - name: Check the framework-bot key is available
+        env:
+          KEY: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::FRAMEWORK_BOT_PRIVATE_KEY is empty. Set it as a secret of the 'fk-review' environment (see bootstrap/README.md)."
+            exit 1
+          fi
+
       - name: framework-bot token
         id: bot
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
@@ -100,7 +116,7 @@ jobs:
         run: dotnet build tools/src/FrameworkKit.Cli -c Release -o ../fk-bin -p:RestoreLockedMode=true
 
       - name: Get the calibration report from this run, if any
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request_target'
         continue-on-error: true
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
@@ -111,7 +127,7 @@ jobs:
       # published for this head, accepting only a check run written by framework-bot. Skipped when the
       # base branch changed, which makes that result stale.
       - name: Get the calibration report already published for this head
-        if: github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base
+        if: github.event_name == 'pull_request_target' && github.event.action == 'edited' && !github.event.changes.base
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

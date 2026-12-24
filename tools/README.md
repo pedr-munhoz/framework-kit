@@ -77,8 +77,8 @@ One entry point for every event of the review workflow; what to do per event is 
 
 | Event | Action |
 |---|---|
-| `pull_request` opened / synchronize / reopened / edited / ready_for_review | Publish `developer-approval` for the head (a new head starts unapproved); run the routed reviews; publish the `ai-review` check and the sticky comment |
-| `pull_request` labeled / unlabeled; `issue_comment` with `/override` or `/defer` | Re-evaluate the gate from the stored record — no model call |
+| `pull_request_target` opened / synchronize / reopened / edited / ready_for_review | Publish `developer-approval` for the head (a new head starts unapproved); run the routed reviews; publish the `ai-review` check and the sticky comment |
+| `pull_request_target` labeled / unlabeled; `issue_comment` with `/override` or `/defer` | Re-evaluate the gate from the stored record — no model call |
 | `push` to the default branch | If the merged PR had a deferred review, re-review the merge commit (`ai-review-post-merge` check) |
 | `issue_comment` with `/approve <sha>` or `/unapprove` | Re-evaluate the `developer-approval` check — no model call |
 | `schedule` | Retry reviews whose service was unavailable: open PRs, and post-merge reviews on the last 30 default-branch commits |
@@ -94,8 +94,10 @@ Rules the job enforces:
 - **Overrides:** `/override <12-hex fingerprint> <justification>` from `gate.developer_login` only, justification of at least `min_justification_chars`; G1 cannot be overridden; `not_reviewable` cannot be overridden. Fingerprint = rule + file + normalized quoted evidence (lines excluded); if the reviewer quotes differently later, the override stops applying and the gate asks again (fails closed).
 - **Outage:** a review that cannot reach a verdict leaves the check failing ("waiting"); the first outage time is kept across retries. After `deferral_threshold_hours`, the `ai-review-deferred` label plus a `/defer <justification>` comment posted after the outage began defer it. Findings from reviews that did run still block. The merge commit is re-reviewed later without overrides or deferral.
 - **Developer approval** (the second sign-off): a separate required check, `developer-approval`. Only `gate.developer_login` can approve, and the approval must name the commit: `/approve <full 40-character sha>` (the check prints the line to paste). A bare `/approve`, a prefix, an approval in an edited comment, or one naming an earlier commit, does not count, so a push the developer has not seen (for example by the AI agent) never inherits an approval. `/unapprove` withdraws it; the latest valid command wins.
-- **Broken kit on the default branch:** `/approve`, `/override` and `/defer` run the default branch's workflow. While the kit version pinned there does not build, comments do nothing. In the PR that repins the kit, close and reopen it: that runs the PR's own workflow, which reads the existing comments.
-- **Forks:** refused; the workflow never runs with secrets for fork PRs.
+- **The default branch's workflow and kit always run.** The caller triggers on `pull_request_target`, so a pull request that changes `ai-review.yml` or moves the kit pin is reviewed by the current version; the new one first runs after the merge.
+- **Secrets** (the model credential and the bot key) belong to the `fk-review` environment, which only the default branch may use.
+- **Broken kit on the default branch:** while the kit version pinned there does not build, no check can be written, including on the pull request that repins it. Disable the ruleset to merge the repin, then turn it back on.
+- **Forks:** refused; the review jobs are skipped for fork PRs, so no secret is used.
 
 ## Known limits
 

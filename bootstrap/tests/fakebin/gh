@@ -20,6 +20,16 @@ case "$*" in
   "secret set ANTHROPIC_API_KEY"*) stdin_to secret-anthropic ;;
   "secret set FRAMEWORK_BOT_PRIVATE_KEY"*) stdin_to secret-private-key ;;
   "variable set "*) : ;;
+  "secret delete "*) : ;;
+  "api repos/"*"/actions/secrets --jq"*) printf '%s' "${FAKE_REPO_SECRETS:-}" ;;
+  "api --method PUT repos/"*"/environments/fk-review --input -") stdin_to environment.json ;;
+  "api repos/"*"/environments/fk-review/deployment-branch-policies --jq"*) printf '%s' "${FAKE_ENV_BRANCHES:-}" ;;
+  "api --method POST repos/"*"/environments/fk-review/deployment-branch-policies -f name="*) : ;;
+  "api -H Accept: application/vnd.github.raw+json repos/"*"/contents/.github/workflows/ai-review.yml?ref="*)
+    printf 'on:\n  %s:\n' "${FAKE_WORKFLOW_TRIGGER:-pull_request_target}" ;;
+  "api repos/"*"/actions/policies --jq"*) [ -n "${FAKE_POLICY_ID:-}" ] && echo "$FAKE_POLICY_ID" || true ;;
+  "api --method POST repos/"*"/actions/policies --input -") stdin_to policy.json ;;
+  "api --method PUT repos/"*"/actions/policies/"*" --input -") stdin_to policy.json ;;
   "label create "*) : ;;
   "issue list "*)
     # Existing issues: lines "number<TAB>title" in $state/issues; answer the --jq query by title.

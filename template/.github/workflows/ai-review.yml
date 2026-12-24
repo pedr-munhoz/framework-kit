@@ -7,13 +7,18 @@
 #   - "developer-approval"  the developer's sign-off: comment "/approve <head sha>" (GitHub does not let
 #                           an author approve their own PR, so approval is a check, bound to one commit)
 #   - "review-calibration"  no calibration regression (written only when calibration actually ran)
+# The secrets named below are secrets of the "fk-review" environment (default branch only), not of the
+# repository. A public repository also needs an Actions policy allowing this file to use
+# pull_request_target; the policy must list every event under "on:". bootstrap-sandbox.sh sets up both.
+#
 # Do NOT require the workflow's own job checks, and do NOT enable GitHub's "required approving reviews":
 # the developer-approval check replaces it.
 
 name: ai-review
 
 on:
-  pull_request:
+  # pull_request_target: the workflow that holds the secrets is always the default branch's copy.
+  pull_request_target:
     types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
   issue_comment:
     types: [created, edited, deleted]
@@ -36,17 +41,17 @@ concurrency:
     ai-review-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}-${{
     github.event_name == 'issue_comment' && github.event.comment.user.type == 'Bot' && 'bot' ||
     (github.event_name == 'issue_comment' || contains(fromJSON('["labeled","unlabeled"]'), github.event.action)) && 'gate' || github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(fromJSON('["labeled","unlabeled"]'), github.event.action) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' && !contains(fromJSON('["labeled","unlabeled"]'), github.event.action) }}
 
 jobs:
   calibration:
     if: >-
-      (github.event_name == 'pull_request' && contains(fromJSON('["opened","synchronize","reopened","edited","ready_for_review"]'), github.event.action)) ||
+      (github.event_name == 'pull_request_target' && contains(fromJSON('["opened","synchronize","reopened","edited","ready_for_review"]'), github.event.action)) ||
       github.event.schedule == '17 9 * * 1' ||
       github.event_name == 'workflow_dispatch'
     uses: __KIT_REPOSITORY__/.github/workflows/calibration.yml@__KIT_REF__
     with:
-      mode: ${{ github.event_name == 'pull_request' && 'pr' || 'drift' }}
+      mode: ${{ github.event_name == 'pull_request_target' && 'pr' || 'drift' }}
       kit-repository: __KIT_REPOSITORY__
       kit-ref: __KIT_REF__
       framework-bot-app-id: ${{ vars.FRAMEWORK_BOT_APP_ID }}

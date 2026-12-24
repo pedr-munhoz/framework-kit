@@ -13,6 +13,7 @@ Scripts that set up repositories to run the kit's gates. Today: the **sandbox** 
    - no webhook;
    - note its **App ID** and download a **private key** (`.pem`).
 4. `gh auth login` done, with a token that can create repositories and manage settings.
+5. The AI agent has its **own credential without admin access**. Whoever can change the repository's settings can change the gates.
 
 ## `bootstrap-sandbox.sh`
 
@@ -33,7 +34,9 @@ What it does, in this order:
 |---|---|
 | Preflight: inputs, `gh` login, the kit tag exists | Fails before changing anything |
 | Create the public repository | — |
-| Secrets (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and `FRAMEWORK_BOT_PRIVATE_KEY`) and variable `FRAMEWORK_BOT_APP_ID` | Before the first push, so the first workflow run can authenticate. Secrets go on stdin only and are never printed |
+| Environment `fk-review`, usable only by the default branch | Holds the secrets |
+| Environment secrets (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and `FRAMEWORK_BOT_PRIVATE_KEY`) and variable `FRAMEWORK_BOT_APP_ID`; repository secrets of those names are removed | Before the first push, so the first workflow run can authenticate. Secrets go on stdin only and are never printed |
+| Actions policy `framework-review` | Public repositories block `pull_request_target` without it. It lists every event `ai-review.yml` uses: add any new trigger to both |
 | Labels and the two story issues | Their numbers are written into the seed's specs (`# Traceability: #N`) and maps |
 | Pause: install the framework-bot App on the sandbox | The App installation cannot be scripted; `--yes` skips the pause |
 | Seed commit pushed straight to the default branch | Before protection: reviews read policy and prompts from the default branch, so it must contain them |
@@ -41,7 +44,21 @@ What it does, in this order:
 | Ruleset `framework-gates` | Requires the bot-written checks `ai-review`, `developer-approval`, `review-calibration` (source: the App); blocks deletion and force pushes; requires PRs; **no** required approving reviews; no bypass actors |
 | Drill tracking issues | One per drill, labelled `drill` |
 
-Re-running with `--reuse` is safe: it never rewrites the default branch once it exists, updates the ruleset in place and skips issues that already exist.
+Re-running with `--reuse` is safe: it never rewrites the default branch once it exists, updates the ruleset and the policy in place and skips issues that already exist.
+
+### Updating an older sandbox
+
+A sandbox whose `ai-review.yml` still triggers on `pull_request` has to move by hand, once. The pull request that updates the workflow gets no required checks, so:
+
+1. Disable the `framework-gates` ruleset.
+2. Merge a change that replaces `ai-review.yml` with the current template, pinned to a kit version that matches it.
+3. Run `bootstrap-sandbox.sh --reuse`. It creates the environment and policy, moves the secrets and turns the ruleset back on.
+
+### Other secrets, and optional hardening
+
+A secret stored on the repository can be read by a workflow on any branch. Keep a project's own secrets, such as deploy keys, in environments limited to the branches that need them.
+
+Optionally, also give the agent's credential no **Workflows** permission. The kit does not check this. The cost: you push every change under `.github/workflows/` yourself, including kit version bumps and the project's own CI and deploy workflows.
 
 ## `run-drill.sh`
 
@@ -65,4 +82,4 @@ Opens the branch and PR for drills 02–07 from `drills/NN/` (`drill.conf`, `bod
 
 ## Tests
 
-`bash bootstrap/tests/run-tests.sh` runs both scripts in dry-run mode, and in real mode against a fake `gh` (`tests/fakebin/gh`) and a local bare git repository standing in for GitHub. It checks, among other things, that the model credential reaches GitHub on stdin exactly and appears in no argument and no output; that secrets are set before the first push; the ruleset payload; idempotent re-runs; the refusals; and every drill's branch and PR body. The kit's CI runs these tests and shellcheck on every push.
+`bash bootstrap/tests/run-tests.sh` runs both scripts in dry-run mode, and in real mode against a fake `gh` (`tests/fakebin/gh`) and a local bare git repository standing in for GitHub. It checks, among other things, that the model credential reaches GitHub on stdin exactly and appears in no argument and no output; that secrets are set before the first push, on the environment only; the environment's branch rule and the policy's events; the ruleset payload; idempotent re-runs; the refusals; and every drill's branch and PR body. The kit's CI runs these tests and shellcheck on every push.
