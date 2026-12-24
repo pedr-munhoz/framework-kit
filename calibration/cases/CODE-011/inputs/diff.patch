@@ -48,7 +48,7 @@ diff --git a/tests/Catalogue.Tests/Books/PublicationYearRuleTests.cs b/tests/Cat
 new file mode 100644
 --- /dev/null
 +++ b/tests/Catalogue.Tests/Books/PublicationYearRuleTests.cs
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +using Catalogue.Books;
 +using Xunit;
 +

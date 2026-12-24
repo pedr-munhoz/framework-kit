@@ -17,8 +17,6 @@
 #     kit repository at the pinned tag.
 #   - The result is a check run written by the framework-bot GitHub App; nobody can edit its findings.
 #   - Never runs with secrets for pull requests from forks.
-#
-# TODO on adoption: pin every third-party action below to a full commit SHA instead of a tag.
 
 name: ai-review
 
@@ -62,13 +60,13 @@ jobs:
     steps:
       - name: framework-bot token
         id: bot
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           app-id: ${{ inputs.framework-bot-app-id }}
           private-key: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
 
       - name: Check out the repository (data only)
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           path: repo
           fetch-depth: 0
@@ -79,7 +77,7 @@ jobs:
         run: git fetch --no-tags --quiet origin '+refs/pull/*/head:refs/remotes/origin/pr/*'
 
       - name: Check out the framework kit tools at the pinned tag
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           repository: ${{ inputs.kit-repository }}
           ref: ${{ inputs.kit-ref }}
@@ -87,12 +85,12 @@ jobs:
           fetch-depth: 0   # every tag, to compare kit versions when a PR moves the pin
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: kit/global.json
 
       # npm, to install the Claude Code version the policy pins (the claude-cli transport).
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22"
           package-manager-cache: false
@@ -104,7 +102,7 @@ jobs:
       - name: Get the calibration report from this run, if any
         if: github.event_name == 'pull_request'
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: calibration-report
           path: calibration-report
@@ -151,7 +149,7 @@ jobs:
 
       - name: Keep the review record and override trail (Layer 6 input)
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ai-review-${{ github.run_id }}-${{ github.run_attempt }}
           path: out/

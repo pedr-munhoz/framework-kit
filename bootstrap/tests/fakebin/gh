@@ -13,7 +13,7 @@ case "$*" in
   "auth status"*) exit 0 ;;
   "auth setup-git"*) exit 0 ;;
   "api user --jq .login") echo "${FAKE_GH_LOGIN:-dev}" ;;
-  "api repos/"*"/commits/"*) [ "${FAKE_KIT_REF_EXISTS:-1}" = "1" ] || exit 1 ;;
+  "api repos/"*"/commits/"*) [ "${FAKE_KIT_REF_EXISTS:-1}" = "1" ] || exit 1; echo "${FAKE_KIT_SHA:-}" ;;
   "repo view "*) [ "${FAKE_REPO_EXISTS:-0}" = "1" ] || exit 1 ;;
   "repo create "*) : ;;
   "secret set CLAUDE_CODE_OAUTH_TOKEN"*) stdin_to secret-token ;;

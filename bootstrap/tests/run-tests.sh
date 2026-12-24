@@ -71,6 +71,13 @@ check "default kit ref matches the harness version (v$VERSION)" \
 check "usage names the same default" \
   bash -c "bash '$BOOT/bootstrap-sandbox.sh' --help | grep -qF -- '(default: v$VERSION)'"
 
+PINNED="0123456789abcdef0123456789abcdef01234567"
+new_env pinned
+export FAKE_KIT_SHA="$PINNED"
+boot "$T/pinned.out"; code=$?
+unset FAKE_KIT_SHA
+check "a run with a resolvable tag succeeds" [ "$code" = 0 ] || cat "$T/pinned.out"
+check "  ...and pins the workflows to its commit" bash -c "git --git-dir='$FAKE_REMOTE' show main:.github/workflows/ai-review.yml | grep -q 'review.yml@$PINNED # v0.2.0'"
 echo "bootstrap-sandbox: real run against fake GitHub"
 new_env real
 boot "$T/real.out"; code=$?

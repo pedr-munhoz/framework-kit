@@ -53,7 +53,7 @@ never printed.
 EOF
 }
 
-REPO="" KIT_REPO="" KIT_REF="v0.2.6" APP_ID="" PRIVATE_KEY="" DEVELOPER="" BRANCH="main"
+REPO="" KIT_REPO="" KIT_REF="v0.2.6" APP_ID="" KIT_PIN="" PRIVATE_KEY="" DEVELOPER="" BRANCH="main"
 KIT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REUSE=0 DRILL_ISSUES=1 YES=0 KEEP_WORKDIR=0
 
@@ -122,8 +122,11 @@ preflight() {
   if ! dry; then
     require_cmd gh
     gh auth status >/dev/null 2>&1 || die "gh is not logged in: run 'gh auth login' first"
-    gh api "repos/$KIT_REPO/commits/$KIT_REF" >/dev/null 2>&1 \
+    local sha
+    sha="$(gh api "repos/$KIT_REPO/commits/$KIT_REF" --jq .sha 2>/dev/null)" \
       || die "kit ref $KIT_REF not found in $KIT_REPO: push the kit and tag it first"
+    # A tag can be moved, and the bot key is exposed to whatever it points at: pin the commit.
+    if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then KIT_PIN="$sha # $KIT_REF"; fi
   fi
 
   if [ -z "$DEVELOPER" ]; then
@@ -219,7 +222,7 @@ build_seed() {
   cp "$KIT_DIR/bootstrap/sandbox/drills/"*.md "$seed/.github/ISSUE_TEMPLATE/"
 
   replace_in_file "$seed/.github/workflows/ai-review.yml" "__KIT_REPOSITORY__" "$KIT_REPO"
-  replace_in_file "$seed/.github/workflows/ai-review.yml" "__KIT_REF__" "$KIT_REF"
+  replace_in_file "$seed/.github/workflows/ai-review.yml" "__KIT_REF__" "${KIT_PIN:-$KIT_REF}"
   replace_in_file "$seed/.github/workflows/ai-review.yml" "__DEFAULT_BRANCH__" "$BRANCH"
   replace_in_file "$seed/policy/review.yaml" "developer_login: OWNER" "developer_login: $DEVELOPER"
 
