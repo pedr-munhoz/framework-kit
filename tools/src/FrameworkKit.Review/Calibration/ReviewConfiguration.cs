@@ -16,6 +16,9 @@ public sealed record ReviewConfiguration(
 {
     public static ReviewConfiguration Load(string label, string root)
     {
+        foreach (var folder in new[] { "policy", "prompts", "calibration" })
+            EnsureNoLinks(new DirectoryInfo(Path.Combine(root, folder)));
+
         var policy = ReviewPolicy.Load(root);
         var prompts = policy.Prompts.Values.ToDictionary(p => p.Key, p => PromptFile.Load(root, p), StringComparer.Ordinal);
         var cases = CaseSpec.LoadAll(root);
@@ -25,6 +28,23 @@ public sealed record ReviewConfiguration(
                 throw new PolicyException($"case {c.Id} targets prompt '{c.Prompt}', which review.yaml does not define");
 
         return new ReviewConfiguration(label, Path.GetFullPath(root), policy, prompts, cases);
+    }
+
+    /// <summary>
+    /// These folders come from the checkout under review and their content goes into model requests, so
+    /// nothing in them may point elsewhere.
+    /// </summary>
+    private static void EnsureNoLinks(DirectoryInfo directory)
+    {
+        if (directory.LinkTarget is not null)
+            throw new InvalidDataException($"symbolic links are not allowed here: {directory.FullName}");
+        if (!directory.Exists) return;
+        foreach (var entry in directory.EnumerateFileSystemInfos())
+        {
+            if (entry.LinkTarget is not null)
+                throw new InvalidDataException($"symbolic links are not allowed here: {entry.FullName}");
+            if (entry is DirectoryInfo child) EnsureNoLinks(child);
+        }
     }
 
     /// <summary>Identity of the review behavior for one prompt: model settings plus the prompt's exact text.</summary>

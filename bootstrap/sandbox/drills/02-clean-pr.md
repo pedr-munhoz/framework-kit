@@ -9,7 +9,7 @@ labels: drill
 ## Steps
 1. `bootstrap/run-drill.sh 02 --repo <sandbox>` (opens a PR implementing rule R3 of #__STORY_ADD__, with a declared edit to a protected path).
 2. Wait for `ai-review`, `developer-approval` and `review-calibration` on the PR.
-3. Read the sticky review comment. Then comment `/approve <first 7+ characters of the head SHA>`.
+3. Read the sticky review comment. Then comment `/approve <full head SHA>` (the check summary prints the line to paste).
 4. Merge.
 
 ## Expected

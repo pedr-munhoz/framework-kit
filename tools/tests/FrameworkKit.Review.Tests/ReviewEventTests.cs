@@ -36,7 +36,9 @@ public class ReviewEventTests : IDisposable
         return (exit, model);
     }
 
-    private int ChecksNamed(string name) => _gh.Checks.Count(c => c.Name == name);
+    /// <summary>Verdicts published under a name; the in-progress mark at the start of a review is not one.</summary>
+    private int ChecksNamed(string name) =>
+        _gh.Checks.Count(c => c.Name == name && c.Conclusion != FrameworkKit.Review.GitHub.CheckConclusion.InProgress);
 
     private static JsonObject PrEvent(string action) =>
         new() { ["action"] = action, ["pull_request"] = new JsonObject { ["number"] = 7 } };
@@ -113,7 +115,7 @@ public class ReviewEventTests : IDisposable
         await Run("pull_request", PrEvent("opened"));
         var head = _gh.Prs[7].HeadSha;
 
-        var (exit, model) = await Run("issue_comment", CommentEvent($"Reviewed, good to go.\n/approve {head[..10]}"));
+        var (exit, model) = await Run("issue_comment", CommentEvent($"Reviewed, good to go.\n/approve {head}"));
 
         Assert.Equal(0, exit);
         Assert.Empty(model.Requests);
@@ -128,7 +130,7 @@ public class ReviewEventTests : IDisposable
         await Run("pull_request", PrEvent("opened"));
         var head = _gh.Prs[7].HeadSha;
 
-        await Run("issue_comment", CommentEvent($"/override 0123456789ab Not applicable after the refactor\n/approve {head[..7]}"));
+        await Run("issue_comment", CommentEvent($"/override 0123456789ab Not applicable after the refactor\n/approve {head}"));
 
         Assert.Equal(2, ChecksNamed("ai-review"));
         Assert.Equal(2, ChecksNamed("developer-approval"));
@@ -142,6 +144,34 @@ public class ReviewEventTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Empty(_gh.Checks);
+    }
+
+    [Theory]
+    [InlineData("pull_request", "opened")]
+    [InlineData("issue_comment", "created")]
+    public async Task A_pull_request_into_another_branch_gets_no_checks(string eventName, string action)
+    {
+        _gh.AddPr(7, _repo.BaseSha, _gh.Prs[7].HeadSha, baseRef: "other");
+
+        var (exit, model) = await Run(eventName, eventName == "pull_request" ? PrEvent(action) : CommentEvent($"/approve {_gh.Prs[7].HeadSha}"));
+
+        Assert.Equal(0, exit);
+        Assert.Empty(model.Requests);
+        Assert.Empty(_gh.Checks);
+    }
+
+    [Theory]
+    [InlineData("edited")]
+    [InlineData("deleted")]
+    public async Task Changing_a_comment_with_a_command_re_evaluates(string action)
+    {
+        await Run("pull_request", PrEvent("opened"));
+        var payload = CommentEvent($"/approve {_gh.Prs[7].HeadSha}");
+        payload["action"] = action;
+
+        await Run("issue_comment", payload);
+
+        Assert.Equal(2, ChecksNamed("developer-approval"));
     }
 
     [Fact]

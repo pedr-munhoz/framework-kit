@@ -7,16 +7,18 @@ namespace FrameworkKit.Review.GitHub;
 
 public sealed record PullRequestInfo(
     int Number, string Title, string Body, IReadOnlyList<string> Labels, string AuthorLogin,
-    string BaseSha, string HeadSha, string HeadRepository, bool Open);
+    string BaseSha, string HeadSha, string HeadRepository, bool Open, string BaseRef, string DefaultBranch);
 
 public sealed record CheckRunInfo(long Id, string HeadSha, string? Conclusion, string? Text, DateTimeOffset? CompletedAt);
 
-public enum CheckConclusion { Success, Failure, ActionRequired }
+/// <summary>InProgress is a check run without a conclusion yet; it satisfies no required check.</summary>
+public enum CheckConclusion { Success, Failure, ActionRequired, InProgress }
 
 public interface IGitHubApi
 {
     Task<PullRequestInfo> GetPullRequestAsync(int number, CancellationToken ct);
     Task<IReadOnlyList<int>> ListOpenPullRequestsAsync(CancellationToken ct);
+    Task<string> GetBranchHeadAsync(string branch, CancellationToken ct);
     Task<IssueInfo?> GetIssueAsync(int number, CancellationToken ct);
     Task<IReadOnlyList<IssueComment>> ListIssueCommentsAsync(int number, CancellationToken ct);
     Task<CheckRunInfo?> GetLatestCheckRunAsync(string headSha, string name, CancellationToken ct);
@@ -67,8 +69,13 @@ public sealed class GitHubRestClient : IGitHubApi
             pr["base"]!["sha"]!.GetValue<string>(),
             pr["head"]!["sha"]!.GetValue<string>(),
             pr["head"]?["repo"]?["full_name"]?.GetValue<string>() ?? "",
-            pr["state"]?.GetValue<string>() == "open");
+            pr["state"]?.GetValue<string>() == "open",
+            pr["base"]!["ref"]!.GetValue<string>(),
+            pr["base"]!["repo"]!["default_branch"]!.GetValue<string>());
     }
+
+    public async Task<string> GetBranchHeadAsync(string branch, CancellationToken ct) =>
+        (await GetJson($"repos/{_repo}/git/ref/heads/{branch}", ct))["object"]!["sha"]!.GetValue<string>();
 
     public async Task<IReadOnlyList<int>> ListOpenPullRequestsAsync(CancellationToken ct)
     {
@@ -101,7 +108,8 @@ public sealed class GitHubRestClient : IGitHubApi
                 c["user"]?["login"]?.GetValue<string>() ?? "",
                 c["body"]?.GetValue<string>() ?? "",
                 DateTimeOffset.Parse(c["created_at"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture),
-                c["html_url"]?.GetValue<string>() ?? "")));
+                c["html_url"]?.GetValue<string>() ?? "",
+                c["updated_at"]?.GetValue<string>() != c["created_at"]!.GetValue<string>())));
             if (items.Count < 100) return result;
         }
     }
@@ -127,13 +135,7 @@ public sealed class GitHubRestClient : IGitHubApi
         {
             ["name"] = name,
             ["head_sha"] = headSha,
-            ["status"] = "completed",
-            ["conclusion"] = conclusion switch
-            {
-                CheckConclusion.Success => "success",
-                CheckConclusion.ActionRequired => "action_required",
-                _ => "failure",
-            },
+            ["status"] = conclusion == CheckConclusion.InProgress ? "in_progress" : "completed",
             ["output"] = new JsonObject
             {
                 ["title"] = Clip(title, 255),
@@ -141,6 +143,13 @@ public sealed class GitHubRestClient : IGitHubApi
                 ["text"] = Clip(text, 65_000),
             },
         };
+        if (conclusion != CheckConclusion.InProgress)
+            body["conclusion"] = conclusion switch
+            {
+                CheckConclusion.Success => "success",
+                CheckConclusion.ActionRequired => "action_required",
+                _ => "failure",
+            };
         using var resp = await _http.PostAsJsonAsync($"repos/{_repo}/check-runs", body, ct);
         await EnsureOk(resp, ct);
     }

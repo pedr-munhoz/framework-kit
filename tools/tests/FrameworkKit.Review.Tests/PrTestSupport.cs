@@ -86,15 +86,21 @@ internal sealed class FakeGitHub : IGitHubApi
     public Dictionary<int, string> StickyComments { get; } = [];
     public Dictionary<string, List<int>> CommitPrs { get; } = [];
 
+    public Dictionary<string, string> Branches { get; } = [];
+
     public void AddPr(int n, string baseSha, string headSha, string title = "feat: reject future years", string body = "Story: #12\n",
-        string[]? labels = null, string headRepo = Repo) =>
-        Prs[n] = new PullRequestInfo(n, title, body, labels ?? [], "dev", baseSha, headSha, headRepo, true);
+        string[]? labels = null, string headRepo = Repo, string baseRef = "main")
+    {
+        if (baseRef == "main") Branches["main"] = baseSha;
+        Prs[n] = new PullRequestInfo(n, title, body, labels ?? [], "dev", baseSha, headSha, headRepo, true, baseRef, "main");
+    }
 
     public void Comment(int pr, string body, string by = "dev", DateTimeOffset? at = null) =>
         Comments.Add((pr, new IssueComment(Comments.Count + 1, by, body, at ?? DateTimeOffset.UtcNow, $"https://example/c/{Comments.Count + 1}")));
 
     public Task<PullRequestInfo> GetPullRequestAsync(int number, CancellationToken ct) => Task.FromResult(Prs[number]);
     public Task<IReadOnlyList<int>> ListOpenPullRequestsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<int>>(Prs.Keys.Order().ToList());
+    public Task<string> GetBranchHeadAsync(string branch, CancellationToken ct) => Task.FromResult(Branches[branch]);
     public Task<IssueInfo?> GetIssueAsync(int number, CancellationToken ct) => Task.FromResult(Issues.GetValueOrDefault(number));
     public Task<IReadOnlyList<IssueComment>> ListIssueCommentsAsync(int number, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<IssueComment>>(Comments.Where(c => c.Pr == number).Select(c => c.Comment).ToList());
@@ -102,7 +108,7 @@ internal sealed class FakeGitHub : IGitHubApi
     public Task<CheckRunInfo?> GetLatestCheckRunAsync(string headSha, string name, CancellationToken ct)
     {
         var i = Checks.FindLastIndex(c => c.Sha == headSha && c.Name == name);
-        return Task.FromResult(i < 0 ? null : new CheckRunInfo(i, Checks[i].Sha, Checks[i].Conclusion.ToString(), Checks[i].Text, DateTimeOffset.UtcNow));
+        return Task.FromResult(i < 0 ? null : new CheckRunInfo(i, Checks[i].Sha, Checks[i].Conclusion == CheckConclusion.InProgress ? null : Checks[i].Conclusion.ToString(), Checks[i].Text, DateTimeOffset.UtcNow));
     }
 
     public Task CreateCheckRunAsync(string headSha, string name, CheckConclusion conclusion, string title, string summary, string text, CancellationToken ct)

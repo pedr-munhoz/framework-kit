@@ -15,10 +15,10 @@ public class ApprovalTests
     private static IssueComment C(string body, string by = "dev", int minutes = 5) => G.Comment(body, by, G.T0.AddMinutes(minutes));
 
     [Theory]
-    [InlineData("/approve 3f9a2c7")]
-    [InlineData("/approve 3F9A2C71D04B")]
+    [InlineData("/approve 3f9a2c71d04be8a6c1f2e3d4a5b6c7d8e9f0a1b2 ")]
+    [InlineData("/approve 3F9A2C71D04BE8A6C1F2E3D4A5B6C7D8E9F0A1B2")]
     [InlineData("/approve 3f9a2c71d04be8a6c1f2e3d4a5b6c7d8e9f0a1b2")]
-    [InlineData("Looked at the diff and the AI findings.\n  /approve 3f9a2c71  ")]
+    [InlineData("Looked at the diff and the AI findings.\n  /approve 3f9a2c71d04be8a6c1f2e3d4a5b6c7d8e9f0a1b2  ")]
     public void An_approval_naming_the_head_commit_counts(string body)
     {
         var d = Eval(C(body));
@@ -26,6 +26,13 @@ public class ApprovalTests
         Assert.True(d.Approved);
         Assert.Equal("Approved by the developer", d.Title);
         Assert.Contains("Approved by @dev", d.Summary);
+    }
+
+    [Fact]
+    public void An_edited_comment_cannot_approve_but_can_still_withdraw()
+    {
+        Assert.False(Eval(C($"/approve {Head}") with { Edited = true }).Approved);
+        Assert.False(Eval(C($"/approve {Head}", minutes: 1), C("/unapprove", minutes: 2) with { Edited = true }).Approved);
     }
 
     [Fact]
@@ -41,16 +48,16 @@ public class ApprovalTests
     [Fact]
     public void An_approval_of_an_earlier_commit_does_not_carry_over_to_a_new_push()
     {
-        var d = Eval(C($"/approve {Older[..7]}"));
+        var d = Eval(C($"/approve {Older}"));
 
         Assert.False(d.Approved);
         Assert.Contains("different commit", Assert.Single(d.Notes));
     }
 
     [Theory]
-    [InlineData("/approve 3f9a2c")]          // 6 characters: too short to identify a commit
+    [InlineData("/approve 3f9a2c71d04b")]    // a prefix can be matched by another commit
     [InlineData("/approve 3f9a2cz")]
-    [InlineData("/approve 3f9a2c7 and the rest")]
+    [InlineData("/approve 3f9a2c71d04be8a6c1f2e3d4a5b6c7d8e9f0a1b2 and the rest")]
     [InlineData("/approved")]
     public void Malformed_approvals_are_rejected_not_guessed(string body)
     {
@@ -65,7 +72,7 @@ public class ApprovalTests
     [InlineData("someone")]
     public void Only_the_developer_can_approve(string by)
     {
-        var d = Eval(C("/approve 3f9a2c7", by));
+        var d = Eval(C($"/approve {Head}", by));
 
         Assert.False(d.Approved);
         Assert.Contains("only @dev can approve", Assert.Single(d.Notes));
@@ -74,21 +81,21 @@ public class ApprovalTests
     [Fact]
     public void The_developer_login_is_matched_case_insensitively()
     {
-        Assert.True(Eval(C("/approve 3f9a2c7", "DEV")).Approved);
+        Assert.True(Eval(C($"/approve {Head}", "DEV")).Approved);
     }
 
     [Fact]
     public void Unapprove_withdraws_and_the_latest_command_wins()
     {
-        Assert.False(Eval(C("/approve 3f9a2c7", minutes: 1), C("/unapprove", minutes: 2)).Approved);
-        Assert.True(Eval(C("/unapprove", minutes: 1), C("/approve 3f9a2c7", minutes: 2)).Approved);
-        Assert.True(Eval(C("/approve 3f9a2c7", minutes: 1), C("/unapprove", minutes: 2), C("/approve 3f9a2c7", minutes: 3)).Approved);
+        Assert.False(Eval(C($"/approve {Head}", minutes: 1), C("/unapprove", minutes: 2)).Approved);
+        Assert.True(Eval(C("/unapprove", minutes: 1), C($"/approve {Head}", minutes: 2)).Approved);
+        Assert.True(Eval(C($"/approve {Head}", minutes: 1), C("/unapprove", minutes: 2), C($"/approve {Head}", minutes: 3)).Approved);
     }
 
     [Fact]
     public void Comments_are_read_in_time_order_not_list_order()
     {
-        var d = Eval(C("/unapprove", minutes: 9), C("/approve 3f9a2c7", minutes: 1));
+        var d = Eval(C("/unapprove", minutes: 9), C($"/approve {Head}", minutes: 1));
 
         Assert.False(d.Approved);
     }
@@ -96,7 +103,7 @@ public class ApprovalTests
     [Fact]
     public void An_approval_for_an_older_commit_does_not_withdraw_a_valid_one()
     {
-        var d = Eval(C("/approve 3f9a2c7", minutes: 1), C($"/approve {Older[..7]}", minutes: 2));
+        var d = Eval(C($"/approve {Head}", minutes: 1), C($"/approve {Older}", minutes: 2));
 
         Assert.True(d.Approved);
     }
@@ -142,7 +149,7 @@ public class ApprovalServiceTests : IDisposable
         Assert.False(awaiting.Approved);
         Assert.Equal(("developer-approval", CheckConclusion.Failure, first), (_gh.Checks[^1].Name, _gh.Checks[^1].Conclusion, _gh.Checks[^1].Sha));
 
-        _gh.Comment(7, $"/approve {first[..7]}");
+        _gh.Comment(7, $"/approve {first}");
         Assert.True((await Service().EvaluateApprovalAsync(7, CancellationToken.None)).Approved);
         Assert.Equal((CheckConclusion.Success, first), (_gh.Checks[^1].Conclusion, _gh.Checks[^1].Sha));
 
@@ -163,7 +170,7 @@ public class ApprovalServiceTests : IDisposable
         _repo.Edit("policy/review.yaml", "developer_login: dev", "developer_login: ai-agent[bot]");
         var head = _repo.Commit("chore: let the agent approve", "ai-agent[bot]");
         _gh.AddPr(7, _repo.BaseSha, head);
-        _gh.Comment(7, $"/approve {head[..7]}", by: "ai-agent[bot]");
+        _gh.Comment(7, $"/approve {head}", by: "ai-agent[bot]");
 
         var d = await Service().EvaluateApprovalAsync(7, CancellationToken.None);
 

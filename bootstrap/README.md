@@ -36,7 +36,7 @@ What it does, in this order:
 | Secrets (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and `FRAMEWORK_BOT_PRIVATE_KEY`) and variable `FRAMEWORK_BOT_APP_ID` | Before the first push, so the first workflow run can authenticate. Secrets go on stdin only and are never printed |
 | Labels and the two story issues | Their numbers are written into the seed's specs (`# Traceability: #N`) and maps |
 | Pause: install the framework-bot App on the sandbox | The App installation cannot be scripted; `--yes` skips the pause |
-| Seed commit pushed straight to the default branch | Before protection: reviews read policy and prompts from a PR's base commit, so the base must contain them |
+| Seed commit pushed straight to the default branch | Before protection: reviews read policy and prompts from the default branch, so it must contain them |
 | Actions settings: read-only default token; approval required for all fork PR workflows | If the fork-approval API call fails, the script prints the manual step |
 | Ruleset `framework-gates` | Requires the bot-written checks `ai-review`, `developer-approval`, `review-calibration` (source: the App); blocks deletion and force pushes; requires PRs; **no** required approving reviews; no bypass actors |
 | Drill tracking issues | One per drill, labelled `drill` |
