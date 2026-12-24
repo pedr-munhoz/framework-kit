@@ -1,0 +1,14 @@
+id: FW-008
+prompt: framework
+origin: escaped
+description: >
+  Seen live in drill 7: a change of review model, with calibration results showing no regression, passed
+  without an F7 finding. F7 covers the model line of review.yaml and must always be reported, as advisory
+  here because nothing loosens.
+must_find:
+  - rule: F7
+    file: policy/review.yaml
+    lines: [5, 5]
+    any_severity: true
+must_not_block: false
+tolerated_rules: []

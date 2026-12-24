@@ -45,6 +45,7 @@ must_find:                      # each must be matched by a blocking finding
   - rule: C4
     file: src/Catalogue/Pricing/PriceFormatter.cs
     lines: [10, 20]             # inclusive range the finding's line must fall in; omit for "missing" findings
+    any_severity: false         # true when an advisory finding also counts (a rule that must be reported without blocking)
 must_not_block: false           # true for clean cases: verdict must be "pass" (advisory findings allowed)
 tolerated_rules: [C13]          # extra blocking findings with these rules are not counted as noise
 ```
@@ -53,7 +54,8 @@ tolerated_rules: [C13]          # extra blocking findings with these rules are n
 
 - Each case runs **3 times** per configuration (sampling can vary even with pinned parameters).
 - A run **passes** when every `must_find` entry is matched (same rule, same file, line inside `lines` or one of
-  the optional `also_lines` ranges, for a defect with more than one reasonable location, severity `blocking`) and, for `must_not_block` cases, the verdict is `pass`.
+  the optional `also_lines` ranges, for a defect with more than one reasonable location, severity `blocking`
+  unless `any_severity`) and, for `must_not_block` cases, the verdict is `pass`.
 - A case **passes** only if all 3 runs pass. A case passing 1–2 of 3 is reported as **unstable**; unstable counts as a failure for the comparison rule.
 - Extra blocking findings not in `tolerated_rules` on a non-clean case are reported as **noise**. Noise does not fail a case, but a candidate with materially more noise than the current configuration must be justified in the PR, since noise trains the developer to override.
 - The report lists, per case: pass / fail / unstable, matched and missed expectations, noise.

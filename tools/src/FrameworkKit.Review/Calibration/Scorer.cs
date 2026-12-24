@@ -30,7 +30,9 @@ public static class Scorer
             return new RunScore(RunStatus.Errored, [], [], [], result.Error);
 
         var blocking = result.Findings.Where(f => f.Severity == Severity.Blocking).ToList();
-        var assignment = MaximumMatching(spec.MustFind, blocking);
+        // Blocking findings first, so that noise indexes below are those of the blocking list.
+        var candidates = blocking.Concat(result.Findings.Where(f => f.Severity != Severity.Blocking)).ToList();
+        var assignment = MaximumMatching(spec.MustFind, candidates);
 
         var matched = new List<Expectation>();
         var missed = new List<Expectation>();
@@ -62,7 +64,7 @@ public static class Scorer
     }
 
     public static bool Satisfies(Finding f, Expectation e) =>
-        f.Severity == Severity.Blocking
+        (e.AnySeverity || f.Severity == Severity.Blocking)
         && f.Rule == e.Rule
         && PathMatching.Matches(f.File, e.File)
         && e.AcceptsLine(f.Line);

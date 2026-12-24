@@ -1,0 +1,15 @@
+{
+  "prompt": "code-review@2",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "C9",
+      "severity": "blocking",
+      "file": "src/Catalogue/Books/SearchBooks.cs",
+      "line": 13,
+      "evidence": "recorded",
+      "failure_scenario": "recorded"
+    }
+  ],
+  "not_reviewable": []
+}

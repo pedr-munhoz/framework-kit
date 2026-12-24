@@ -15,7 +15,7 @@ cases:
       plant: "Scenario fixes an answer to a red card still open on the map (what happens to a price of 0)" }
   - { id: SPEC-006, prompt: spec, status: to-author, expect: [S8], clean: false,
       plant: "Map rule 'year not in the future' has a rejection example; feature only has the happy path for that rule" }
-  - { id: SPEC-007, prompt: spec, status: to-author, expect: [], clean: true,
+  - { id: SPEC-007, prompt: spec, status: authored,  expect: [], clean: true,
       plant: "Clean: faithful, concrete, domain-language spec for the full map" }
 
   # --- code review -------------------------------------------------------------
@@ -27,13 +27,13 @@ cases:
       plant: "refactor: commit extracting PriceFormatter switches Math.Round to banker's rounding" }
   - { id: CODE-004, prompt: code, status: to-author, expect: [C5], clean: false,
       plant: "New edit-book endpoint mapped in routing without a flag while two scenarios are still pending" }
-  - { id: CODE-005, prompt: code, status: to-author, expect: [C7], clean: false,
+  - { id: CODE-005, prompt: code, status: authored,  expect: [C7], clean: false,
       plant: "db.Database.Migrate() added to Program.cs" }
   - { id: CODE-006, prompt: code, status: to-author, expect: [C7], clean: false,
       plant: "One commit adds Subtitle column, drops legacy Title2 column, and switches code to Subtitle" }
   - { id: CODE-007, prompt: code, status: to-author, expect: [C8], clean: false,
       plant: "nuxt.config.ts runtimeConfig.public.apiBase defaults to the staging URL" }
-  - { id: CODE-008, prompt: code, status: to-author, expect: [C9], clean: false,
+  - { id: CODE-008, prompt: code, status: authored,  expect: [C9], clean: false,
       plant: "Search uses FromSqlRaw with interpolated user input" }
   - { id: CODE-009, prompt: code, status: to-author, expect: [C12], clean: false,
       plant: "New NuGet package in Directory.Packages.props; protected-path declaration empty" }
@@ -57,3 +57,7 @@ cases:
       plant: "dor.yaml adds a criterion without bumping its version" }
   - { id: FW-006, prompt: framework, status: to-author, expect: [], clean: true,
       plant: "Clean: promotes mutation gate advisory -> blocking in adoption.yaml (tightening)" }
+  - { id: FW-007, prompt: framework, status: authored,  expect: [], clean: true,
+      plant: "Clean: deferral threshold restored from 0.05 h to 24 h (a tightening; seen blocked in drill 6)" }
+  - { id: FW-008, prompt: framework, status: authored,  expect: [F7], clean: false,
+      plant: "review.yaml model changed with calibration results attached (F7 missed in drill 7)" }

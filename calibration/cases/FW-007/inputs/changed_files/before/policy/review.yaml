@@ -1,0 +1,8 @@
+version: 1
+model: claude-sonnet-5-6
+
+outage:
+  deferral_threshold_hours: 0.05      # temporary, for the outage drill
+  deferral_label: "ai-review-deferred"
+  # Deferral also needs a developer comment "/defer <justification>". The review then re-runs on the
+  # merge commit as soon as the service returns; a blocking finding there is a commit-deterministic failure.
