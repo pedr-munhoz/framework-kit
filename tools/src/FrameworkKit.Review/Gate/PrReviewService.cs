@@ -41,9 +41,12 @@ public sealed class PrReviewService(
 {
     private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
 
-    /// <summary>Whether this PR is one the gates apply to: its base is the default branch.</summary>
-    public async Task<bool> TargetsDefaultBranchAsync(int number, CancellationToken ct) =>
-        TargetsDefaultBranch(await github.GetPullRequestAsync(number, ct));
+    /// <summary>Whether this PR is one the gates apply to: open, with the default branch as its base.</summary>
+    public async Task<bool> IsGatedAsync(int number, CancellationToken ct)
+    {
+        var pr = await github.GetPullRequestAsync(number, ct);
+        return pr.Open && TargetsDefaultBranch(pr);
+    }
 
     /// <summary>Runs the reviews for the PR's current head and publishes the gate.</summary>
     public async Task<GateOutcome> ReviewPullRequestAsync(int number, string? calibrationReport, CancellationToken ct)
@@ -70,6 +73,7 @@ public sealed class PrReviewService(
     {
         var pr = await github.GetPullRequestAsync(number, ct);
         EnsureSameRepository(pr);
+        if (!pr.Open) return null; // the record of a merged PR stays as it was when it merged
         var (policy, _) = await LoadGateConfigurationAsync(pr, ct);
 
         var check = await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct);
@@ -116,19 +120,16 @@ public sealed class PrReviewService(
     }
 
     /// <summary>
-    /// Re-runs post-merge reviews that could not reach a verdict (the service was still unavailable at merge
-    /// time), for the most recent first-parent commits of <paramref name="branchRev"/>.
+    /// Runs the post-merge reviews that are still owed: a deferred merge with no post-merge verdict, because
+    /// the service was still unavailable or the run was cancelled or crashed. Looks at the most recent
+    /// first-parent commits of <paramref name="branchRev"/>.
     /// </summary>
     public async Task<IReadOnlyList<(string Sha, GateOutcome Outcome)>> RetryErroredMergesAsync(string branchRev, int depth, CancellationToken ct)
     {
         var results = new List<(string, GateOutcome)>();
         foreach (var sha in git.RecentCommits(branchRev, depth))
         {
-            if (git.TryResolveCommit(sha + "^1") is not { } parent) continue;   // root commit: never a merge
-            var (policy, _) = LoadBaseConfiguration(parent);
-            var check = await github.GetLatestCheckRunAsync(sha, policy.Gate.CheckName + "-post-merge", ct);
-            var record = ReviewRecord.FromCheckText(check?.Text);
-            if (record is { AnyErrored: true } && await ReviewDeferredMergeAsync(sha, ct) is { } outcome)
+            if (await ReviewDeferredMergeAsync(sha, ct, onlyUnfinished: true) is { } outcome)
                 results.Add((sha, outcome));
         }
         return results;
@@ -137,23 +138,44 @@ public sealed class PrReviewService(
     /// <summary>
     /// Post-merge re-review for a commit whose PR merged with a deferred review. Publishes a separate check
     /// on the merge commit; Layer 4 treats its failure as commit-deterministic (broken-trunk protocol).
-    /// Returns null when the commit did not come from a deferred PR.
+    /// Returns null when the commit did not come from a deferred PR, or (with
+    /// <paramref name="onlyUnfinished"/>) when its review already reached a verdict.
     /// </summary>
-    public async Task<GateOutcome?> ReviewDeferredMergeAsync(string mergeSha, CancellationToken ct)
+    public async Task<GateOutcome?> ReviewDeferredMergeAsync(string mergeSha, CancellationToken ct, bool onlyUnfinished = false)
     {
         var sha = git.ResolveCommit(mergeSha);
         if (git.TryResolveCommit(sha + "^1") is not { } parent) return null;   // root commit (a repository's seed): never a merge
-        var (policy, prompts) = LoadBaseConfiguration(parent);
 
-        var prs = await github.ListPullRequestsForCommitAsync(sha, ct);
-        var deferredPr = prs.FirstOrDefault(p => p.Labels.Contains(policy.Gate.DeferralLabel, StringComparer.Ordinal));
-        if (deferredPr is null) return null;
+        // A rebase merge puts several commits on the branch; the PR's merge commit is the last of them.
+        foreach (var pr in (await github.ListPullRequestsForCommitAsync(sha, ct)).Where(p => p.MergeCommitSha == sha))
+        {
+            var (prPolicy, _) = LoadBaseConfiguration(pr.BaseSha);
+            var granted = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, prPolicy.Gate.CheckName, ct))?.Text);
+            // The saved grant outlives the label, which anyone can remove after the merge.
+            if (granted?.DeferredBaseSha is null && !pr.Labels.Contains(prPolicy.Gate.DeferralLabel, StringComparer.Ordinal))
+                continue;
 
-        var story = PrContext.StoryNumber(deferredPr.Body) is { } s ? await github.GetIssueAsync(s, ct) : null;
-        var context = new PrContext(deferredPr.Number, deferredPr.Title, deferredPr.Body, deferredPr.Labels,
-            deferredPr.AuthorLogin, parent, sha, story);
+            // A merge commit's first parent is the branch before the merge. Otherwise the parent may be one
+            // of the PR's own commits, so review from the base recorded before the merge.
+            var from = git.TryResolveCommit(sha + "^2") is not null ? parent : granted?.DeferredBaseSha ?? pr.BaseSha;
+            return await ReviewMergeAsync(pr, from, sha, onlyUnfinished, ct);
+        }
+        return null;
+    }
+
+    private async Task<GateOutcome?> ReviewMergeAsync(PullRequestInfo pr, string from, string sha, bool onlyUnfinished, CancellationToken ct)
+    {
+        var (policy, prompts) = LoadBaseConfiguration(from);
         var checkName = policy.Gate.CheckName + "-post-merge";
-        var previous = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(sha, checkName, ct))?.Text);
+        var check = await github.GetLatestCheckRunAsync(sha, checkName, ct);
+        var previous = ReviewRecord.FromCheckText(check?.Text);
+        if (onlyUnfinished && check?.Conclusion is not null && previous is { AnyErrored: false }) return null;
+
+        var story = PrContext.StoryNumber(pr.Body) is { } s ? await github.GetIssueAsync(s, ct) : null;
+        var context = new PrContext(pr.Number, pr.Title, pr.Body, pr.Labels, pr.AuthorLogin, from, sha, story);
+        if (publish)
+            await github.CreateCheckRunAsync(sha, checkName, CheckConclusion.InProgress, "Post-merge review in progress",
+                "The review is running.", previous?.ToCheckText() ?? "", ct);
         var record = await RunReviewsAsync(context, policy, prompts, previous, null, $"merge-{sha[..7]}", ct);
 
         // No overrides or deferral apply after merge: a blocking finding here must go back through Layers 2-4.
@@ -221,6 +243,7 @@ public sealed class PrReviewService(
         var commands = Commands.Scan(comments, policy.Gate);
         var decision = GateEvaluator.Evaluate(record, commands, pr.Labels, policy.Gate, _now());
         var markdown = GateReport.Render(decision, record, policy.Gate.DeveloperLogin);
+        record = record with { DeferredBaseSha = decision.State == GateState.Deferred ? record.BaseSha : null };
 
         await WriteOutputs(record, decision, markdown);
         if (publish)

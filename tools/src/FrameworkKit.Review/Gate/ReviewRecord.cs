@@ -18,7 +18,8 @@ public sealed record ReviewRecord(
     DateTimeOffset RanAt,
     DateTimeOffset? FirstErroredAt,
     string Harness,
-    IReadOnlyList<PromptReview> Reviews)
+    IReadOnlyList<PromptReview> Reviews,
+    string? DeferredBaseSha = null)
 {
     public const string Marker = "<!-- fk:review-record -->";
     public const int MaxTextChars = 65_000; // GitHub check-run output.text limit is 65 535

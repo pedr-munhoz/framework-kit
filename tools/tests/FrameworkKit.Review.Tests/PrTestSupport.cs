@@ -124,7 +124,7 @@ internal sealed class FakeGitHub : IGitHubApi
     }
 
     public Task<IReadOnlyList<PullRequestInfo>> ListPullRequestsForCommitAsync(string sha, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<PullRequestInfo>>(CommitPrs.GetValueOrDefault(sha, []).Select(n => Prs[n]).ToList());
+        Task.FromResult<IReadOnlyList<PullRequestInfo>>(CommitPrs.GetValueOrDefault(sha, []).Select(n => Prs[n] with { MergeCommitSha = Prs[n].MergeCommitSha ?? sha }).ToList());
 }
 
 /// <summary>A model that answers per prompt and records every request.</summary>

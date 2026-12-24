@@ -270,6 +270,48 @@ public class PrReviewServiceTests : IDisposable
         Assert.Equal(("ai-review-post-merge", CheckConclusion.Failure, merge), (_gh.Checks.Last().Name, _gh.Checks.Last().Conclusion, _gh.Checks.Last().Sha));
     }
 
+    private async Task<string> GrantDeferral(string head)
+    {
+        var start = _now;
+        _gh.AddPr(7, _repo.BaseSha, head);
+        await Service(new ScriptedModel(ScriptedModel.Clean) { Unavailable = true }).ReviewPullRequestAsync(7, null, CancellationToken.None);
+        _now = start.AddHours(25);
+        _gh.Prs[7] = _gh.Prs[7] with { Labels = ["ai-review-deferred"] };
+        _gh.Comment(7, "/defer Provider outage for a day, see status page", at: _now);
+        var d = await Service(new ScriptedModel(ScriptedModel.Clean)).ReevaluateAsync(7, CancellationToken.None);
+        Assert.Equal(GateState.Deferred, d!.Decision.State);
+        return head;
+    }
+
+    [Fact]
+    public async Task A_rebase_merged_deferral_is_reviewed_in_full_even_after_the_label_is_removed()
+    {
+        var head = await GrantDeferral(CodeAndSpecChange());
+        _repo.Git("checkout", "-q", "main");
+        _repo.Git("merge", "-q", "--ff-only", "feature");       // as a rebase merge leaves it: no merge commit
+        _gh.Prs[7] = _gh.Prs[7] with { Labels = [], Open = false, MergeCommitSha = head };
+        _gh.CommitPrs[head] = [7];
+        var model = new ScriptedModel(ScriptedModel.Clean);
+
+        // No push run finished; the schedule finds it.
+        var retried = await Service(model).RetryErroredMergesAsync("main", 30, CancellationToken.None);
+
+        Assert.Equal(head, Assert.Single(retried).Sha);
+        Assert.Contains(model.Requests, r => r.UserMessage.Contains("+public sealed class PublicationYearRule { }"));
+        Assert.Empty(await Service(model).RetryErroredMergesAsync("main", 30, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_merged_pull_request_keeps_its_record()
+    {
+        await GrantDeferral(CodeAndSpecChange());
+        _gh.Prs[7] = _gh.Prs[7] with { Labels = [], Open = false };
+        var checks = _gh.Checks.Count;
+
+        Assert.Null(await Service(new ScriptedModel(ScriptedModel.Clean)).ReevaluateAsync(7, CancellationToken.None));
+        Assert.Equal(checks, _gh.Checks.Count);
+    }
+
     [Fact]
     public async Task A_post_merge_review_that_hit_an_outage_is_retried_when_the_service_returns()
     {
