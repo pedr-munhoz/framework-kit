@@ -20,7 +20,8 @@ public sealed record CaseReport(
     string? ReferenceSource,
     string CandidateStatus,
     IReadOnlyList<RunReport> CandidateRuns,
-    IReadOnlyList<RunReport> ReferenceRuns);
+    IReadOnlyList<RunReport> ReferenceRuns,
+    string? BaselineStatus = null);
 
 public sealed record RunReport(string Status, IReadOnlyList<string> Matched, IReadOnlyList<string> Missed,
     IReadOnlyList<string> Noise, string? Error);
@@ -49,7 +50,9 @@ public sealed record CalibrationReport(
         CalibrationReport? previous,
         DateTimeOffset now)
     {
-        var previousStatuses = previous?.Cases.ToDictionary(c => c.Id, c => c.CandidateStatus, StringComparer.Ordinal);
+        // What the next run is measured against: a case that has passed stays expected to pass, whatever
+        // the weeks in between reported.
+        var previousStatuses = previous?.Cases.ToDictionary(c => c.Id, c => c.BaselineStatus ?? c.CandidateStatus, StringComparer.Ordinal);
         var cases = new List<CaseReport>();
         var warnings = new List<string>();
 
@@ -65,7 +68,7 @@ public sealed record CalibrationReport(
                 refStatus = Name(run.Current.Status);
                 refSource = "current configuration";
             }
-            else if (previousStatuses is not null && previousStatuses.TryGetValue(spec.Id, out var prev))
+            else if (previousStatuses is not null && previousStatuses.TryGetValue(spec.Id, out var prev) && prev != Name(CaseStatus.Errored))
             {
                 refStatus = prev;
                 refSource = "previous report";
@@ -75,7 +78,8 @@ public sealed record CalibrationReport(
             cases.Add(new CaseReport(
                 spec.Id, spec.Prompt, run.Planned.Reason, comparison, refStatus, refSource, Name(candidateStatus),
                 run.Candidate.Runs.Select(ToRunReport).ToList(),
-                run.Current?.Runs.Select(ToRunReport).ToList() ?? []));
+                run.Current?.Runs.Select(ToRunReport).ToList() ?? [],
+                Baseline(refStatus, candidateStatus)));
         }
 
         var refNoise = runs.Where(r => r.Current is not null).Sum(r => r.Current!.NoiseCount);
@@ -105,6 +109,11 @@ public sealed record CalibrationReport(
             all.Sum(r => (long)r.InputTokens), all.Sum(r => (long)r.OutputTokens),
             outcome);
     }
+
+    private static string? Baseline(string? reference, CaseStatus candidate) =>
+        candidate == CaseStatus.Pass || reference == Name(CaseStatus.Pass) ? Name(CaseStatus.Pass)
+        : candidate == CaseStatus.Errored ? (reference == Name(CaseStatus.Errored) ? null : reference)
+        : Name(candidate);
 
     internal static Comparison Compare(string? reference, CaseStatus candidate, PlannedCase planned, bool baseline)
     {
