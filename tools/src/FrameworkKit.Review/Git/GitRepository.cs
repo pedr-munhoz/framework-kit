@@ -13,6 +13,8 @@ public sealed record CommitInfo(string Sha, string AuthorName, string AuthorEmai
 /// <summary>Read-only git access through the git CLI. Never executes repository code.</summary>
 public sealed class GitRepository(string workTree)
 {
+    private const string EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
     public string WorkTree { get; } = Path.GetFullPath(workTree);
 
     public string MergeBase(string a, string b) => Run("merge-base", a, b).Trim();
@@ -58,7 +60,8 @@ public sealed class GitRepository(string workTree)
     {
         var list = paths.Distinct(StringComparer.Ordinal).ToList();
         if (list.Count == 0) return "";
-        return Run(["diff", "--no-color", "--no-ext-diff", "-M", $"{baseRev}...{headRev}", "--", .. list]);
+        // The paths are file names, never patterns.
+        return Run(["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", $"{baseRev}...{headRev}", "--", .. list]);
     }
 
     /// <summary>Diff between two commits as they are (no merge base), restricted to the given pathspecs.</summary>
@@ -123,6 +126,8 @@ public sealed class GitRepository(string workTree)
         psi.Environment["GIT_PAGER"] = "cat";
         psi.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         psi.Environment["GIT_EXTERNAL_DIFF"] = "";
+        // Attributes come from the empty tree, not from the files under review.
+        psi.Environment["GIT_ATTR_SOURCE"] = EmptyTree;
         psi.ArgumentList.Add("-c");
         psi.ArgumentList.Add("core.quotepath=off");
         psi.ArgumentList.Add("-c");
