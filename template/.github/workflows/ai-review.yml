@@ -27,8 +27,6 @@ on:
 permissions:
   contents: read
   actions: read          # calibration reads its saved baseline report
-  pull-requests: write
-  issues: write
 
 # Reviews of a superseded head are cancelled by the next push. Gate re-evaluations (labels, comments)
 # get their own group so they can never cancel a review that is still running. Bot comments get a third,
@@ -61,7 +59,11 @@ jobs:
     needs: calibration
     # Runs after calibration whatever its result (a calibration regression is evidence for the
     # framework-change review, not a reason to skip it). Skipped for the weekly drift schedule.
-    if: always() && github.event.schedule != '17 9 * * 1'
+    # Comments by bots and on plain issues have nothing to act on.
+    if: >-
+      always() && github.event.schedule != '17 9 * * 1' &&
+      (github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request && github.event.comment.user.type != 'Bot'))
     uses: __KIT_REPOSITORY__/.github/workflows/review.yml@__KIT_REF__
     with:
       kit-repository: __KIT_REPOSITORY__

@@ -39,7 +39,7 @@ public class EndToEndTests : IDisposable
     public async Task A_candidate_model_that_misses_a_plant_the_current_one_catches_is_a_regression()
     {
         using var candidate = new KitCopy();
-        candidate.Replace("policy/review.yaml", "model: claude-sonnet-5-6", "model: claude-opus-5-5");
+        candidate.Replace("policy/review.yaml", $"model: {Kit.Model}", "model: claude-opus-5-5");
 
         var exit = await Program.Calibrate(
             Options(candidate.Root, Make.Replay("regression"), _out, current: Kit.Root), CancellationToken.None);

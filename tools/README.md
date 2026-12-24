@@ -1,6 +1,6 @@
 # Framework kit tools (`fk`)
 
-Check logic for the Solo Development Framework, in C#. This is gate code: a bug here silently loosens a gate, so it is developed under the framework's own rules (specs, unit tests, mutation testing, required review).
+Check logic for the Solo Development Framework, in C#. This is gate code: a bug here silently loosens a gate, so changes to it need care. It has unit tests, script tests and an isolation probe, run in CI. It does not yet meet the framework's own rules for specs, mutation testing and required review.
 
 ## What is here
 

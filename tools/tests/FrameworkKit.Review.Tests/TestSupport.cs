@@ -21,6 +21,9 @@ internal static class Kit
         throw new InvalidOperationException("kit root not found above " + AppContext.BaseDirectory);
     }
 
+    /// <summary>The model the kit's policy pins, so tests do not repeat it.</summary>
+    public static string Model { get; } = Policy.ReviewPolicy.Load(Root).Model;
+
     public static string Fixtures => Path.Combine(AppContext.BaseDirectory, "Fixtures");
 }
 
