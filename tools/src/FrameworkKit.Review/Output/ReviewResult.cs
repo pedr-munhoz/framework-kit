@@ -25,7 +25,8 @@ public sealed record ReviewResult(
     int InputTokens,
     int OutputTokens,
     int Attempts,
-    string? RawResponse)
+    string? RawResponse,
+    bool Unusable = false)
 {
     public static ReviewResult Errored(string error, int attempts, int inTok = 0, int outTok = 0, string? raw = null) =>
         new(ReviewStatus.Errored, null, [], [], [], error, inTok, outTok, attempts, raw);

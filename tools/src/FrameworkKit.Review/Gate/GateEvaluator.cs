@@ -107,6 +107,8 @@ public static class GateEvaluator
     /// <summary>Null when a deferral is valid; otherwise the reason it is not (yet).</summary>
     internal static string? DeferralCheck(ReviewRecord record, CommandScan commands, IReadOnlyList<string> labels, GateSettings gate, DateTimeOffset now)
     {
+        if (record.Reviews.Any(r => r.Status == ReviewStatus.Errored && r.Unusable))
+            return "The model's answer could not be read. This is not an outage and cannot be deferred: push a commit, or edit the description, to run the review again.";
         var since = record.FirstErroredAt ?? record.RanAt;
         var waited = now - since;
         if (waited < gate.DeferralThreshold)

@@ -23,7 +23,8 @@ public sealed partial record PrContext(
 
     /// <summary>Issue number from a "Story: #12" line in the PR body.</summary>
     public static int? StoryNumber(string body) =>
-        StoryRegex().Match(body) is { Success: true } m ? int.Parse(m.Groups["n"].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
+        StoryRegex().Match(body) is { Success: true } m
+        && int.TryParse(m.Groups["n"].Value, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
 
     /// <summary>Paths cited as "Feedback-Record: path" in the PR body.</summary>
     public static IReadOnlyList<string> FeedbackRecords(string body) =>

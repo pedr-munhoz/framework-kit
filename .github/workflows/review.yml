@@ -89,7 +89,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: kit/global.json
 
       # npm, to install the Claude Code version the policy pins (the claude-cli transport).
       - uses: actions/setup-node@v5
@@ -98,7 +98,8 @@ jobs:
           package-manager-cache: false
 
       - name: Build fk
-        run: dotnet build kit/tools/src/FrameworkKit.Cli -c Release -o fk-bin
+        working-directory: kit   # where global.json pins the SDK
+        run: dotnet build tools/src/FrameworkKit.Cli -c Release -o ../fk-bin -p:RestoreLockedMode=true
 
       - name: Get the calibration report from this run, if any
         if: github.event_name == 'pull_request'

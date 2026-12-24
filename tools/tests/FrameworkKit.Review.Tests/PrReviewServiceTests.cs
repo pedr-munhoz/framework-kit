@@ -196,12 +196,12 @@ public class PrReviewServiceTests : IDisposable
         GateOutcome? reevaluated = null;
         await Service(new ScriptedModel(r =>
         {
-            during.Add(_gh.Checks.Last().Conclusion);
+            during.Add(_gh.Checks.Last(c => c.Name == "ai-review").Conclusion);
             reevaluated = Service(new ScriptedModel(ScriptedModel.Clean)).ReevaluateAsync(7, CancellationToken.None).GetAwaiter().GetResult();
             return ScriptedModel.Clean(r);
         })).ReviewPullRequestAsync(7, null, CancellationToken.None);
 
-        Assert.All(during, c => Assert.Equal(CheckConclusion.InProgress, c));
+        Assert.All(during, c => Assert.Equal(CheckConclusion.Failure, c));
         Assert.Null(reevaluated);
         Assert.Equal(CheckConclusion.Success, _gh.Checks.Last().Conclusion);
     }

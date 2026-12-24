@@ -19,6 +19,8 @@ public sealed record CommandScan(
 /// </summary>
 public static partial class Commands
 {
+    private const int MaxNotesPerComment = 5;
+
     public static CommandScan Scan(IEnumerable<IssueComment> comments, GateSettings gate)
     {
         var overrides = new List<OverrideCommand>();
@@ -27,6 +29,7 @@ public static partial class Commands
 
         foreach (var c in comments.OrderBy(c => c.CreatedAt))
         {
+            var before = rejected.Count;
             foreach (var rawLine in c.Body.Split('\n'))
             {
                 var line = rawLine.Trim();
@@ -61,6 +64,14 @@ public static partial class Commands
                 {
                     rejected.Add($"malformed command ignored: \"{Clip(line)}\" ({c.Url}); expected \"/override <12-hex fingerprint> <justification>\" or \"/defer <justification>\"");
                 }
+            }
+
+            // One comment with many rejected lines must not crowd out the rest of the report.
+            if (rejected.Count - before > MaxNotesPerComment)
+            {
+                var dropped = rejected.Count - before - MaxNotesPerComment;
+                rejected.RemoveRange(before + MaxNotesPerComment, dropped);
+                rejected.Add($"{dropped} more ignored lines in {c.Url}");
             }
         }
 

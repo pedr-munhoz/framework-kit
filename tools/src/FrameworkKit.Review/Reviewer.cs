@@ -66,6 +66,7 @@ public sealed class Reviewer(IModelClient client, ReviewPolicy policy)
             }
         }
 
-        return ReviewResult.Errored(lastError ?? "invalid output", maxAttempts, inTok, outTok, lastRaw);
+        // The service answered, but never with something readable: not an outage.
+        return ReviewResult.Errored(lastError ?? "invalid output", maxAttempts, inTok, outTok, lastRaw) with { Unusable = true };
     }
 }

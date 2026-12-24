@@ -108,7 +108,7 @@ internal sealed class FakeGitHub : IGitHubApi
     public Task<CheckRunInfo?> GetLatestCheckRunAsync(string headSha, string name, CancellationToken ct)
     {
         var i = Checks.FindLastIndex(c => c.Sha == headSha && c.Name == name);
-        return Task.FromResult(i < 0 ? null : new CheckRunInfo(i, Checks[i].Sha, Checks[i].Conclusion == CheckConclusion.InProgress ? null : Checks[i].Conclusion.ToString(), Checks[i].Text, DateTimeOffset.UtcNow));
+        return Task.FromResult(i < 0 ? null : new CheckRunInfo(i, Checks[i].Sha, Checks[i].Conclusion == CheckConclusion.InProgress ? null : Checks[i].Conclusion.ToString(), Checks[i].Text, DateTimeOffset.UtcNow, Checks[i].Summary));
     }
 
     public Task CreateCheckRunAsync(string headSha, string name, CheckConclusion conclusion, string title, string summary, string text, CancellationToken ct)

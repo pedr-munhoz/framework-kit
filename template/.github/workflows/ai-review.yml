@@ -31,17 +31,19 @@ permissions:
   issues: write
 
 # Reviews of a superseded head are cancelled by the next push. Gate re-evaluations (labels, comments)
-# get their own group so they can never cancel a review that is still running.
+# get their own group so they can never cancel a review that is still running. Bot comments get a third,
+# so they never take the place of a waiting re-evaluation.
 concurrency:
   group: >-
     ai-review-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}-${{
+    github.event_name == 'issue_comment' && github.event.comment.user.type == 'Bot' && 'bot' ||
     (github.event_name == 'issue_comment' || contains(fromJSON('["labeled","unlabeled"]'), github.event.action)) && 'gate' || github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(fromJSON('["labeled","unlabeled"]'), github.event.action) }}
 
 jobs:
   calibration:
     if: >-
-      (github.event_name == 'pull_request' && contains(fromJSON('["opened","synchronize","reopened"]'), github.event.action)) ||
+      (github.event_name == 'pull_request' && contains(fromJSON('["opened","synchronize","reopened","edited","ready_for_review"]'), github.event.action)) ||
       github.event.schedule == '17 9 * * 1' ||
       github.event_name == 'workflow_dispatch'
     uses: __KIT_REPOSITORY__/.github/workflows/calibration.yml@__KIT_REF__

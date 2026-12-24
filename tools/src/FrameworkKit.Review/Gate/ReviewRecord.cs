@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using FrameworkKit.Review.Calibration;
 using FrameworkKit.Review.Model;
@@ -19,8 +20,20 @@ public sealed record ReviewRecord(
     DateTimeOffset? FirstErroredAt,
     string Harness,
     IReadOnlyList<PromptReview> Reviews,
-    string? DeferredBaseSha = null)
+    string? DeferredBaseSha = null,
+    int UnusableRuns = 0)
 {
+    /// <summary>The error of a review that has been asked for and has not answered.</summary>
+    public const string Pending = "the review has not finished";
+    public const int MaxUnusableRuns = 3;
+    private static readonly TimeSpan JobLimit = TimeSpan.FromMinutes(30);
+
+    /// <summary>Whether the job that wrote this may still be running.</summary>
+    public bool IsRunning(DateTimeOffset now) => Reviews.Any(r => r.Error == Pending) && now - RanAt < JobLimit;
+
+    /// <summary>Only unreadable answers are left, and asking again has not helped.</summary>
+    public bool RetriesExhausted => UnusableRuns >= MaxUnusableRuns && Reviews.Where(r => r.Status == ReviewStatus.Errored).All(r => r.Unusable);
+
     public const string Marker = "<!-- fk:review-record -->";
     public const int MaxTextChars = 65_000; // GitHub check-run output.text limit is 65 535
 
@@ -29,16 +42,21 @@ public sealed record ReviewRecord(
     public string ToCheckText()
     {
         var record = this;
-        for (var evidenceLimit = 2000; ; evidenceLimit /= 2)
+        for (var limit = 2000; ; limit /= 2)
         {
             var json = JsonSerializer.Serialize(record, JsonDefaults.Options);
             var text = $"{Marker}\n<details><summary>Machine-readable review record</summary>\n\n```json\n{json}\n```\n</details>\n";
-            if (text.Length <= MaxTextChars || evidenceLimit < 50) return text;
+            if (text.Length <= MaxTextChars) return text;
+            // A record that is cut short cannot be read back, so overrides would do nothing.
+            if (limit < 50) throw new InvalidOperationException($"the review record does not fit in a check run ({text.Length} characters)");
             record = record with
             {
                 Reviews = Reviews.Select(r => r with
                 {
-                    Findings = r.Findings.Select(f => f with { Evidence = Clip(f.Evidence, evidenceLimit) }).ToList(),
+                    Findings = r.Findings.Select(f => f with { Evidence = Clip(f.Evidence, limit), Detail = Clip(f.Detail, limit)! }).ToList(),
+                    NotReviewable = r.NotReviewable.Select(n => Clip(n, limit)!).ToList(),
+                    Warnings = r.Warnings.Select(w => Clip(w, limit)!).Take(20).ToList(),
+                    Error = Clip(r.Error, limit),
                 }).ToList(),
             };
         }
@@ -64,7 +82,8 @@ public sealed record PromptReview(
     IReadOnlyList<string> NotReviewable,
     IReadOnlyList<string> Warnings,
     int InputTokens,
-    int OutputTokens);
+    int OutputTokens,
+    bool Unusable = false);
 
 public sealed record RecordedFinding(
     string Fingerprint,
@@ -84,11 +103,26 @@ public static class Fingerprint
     /// excluded because they shift between pushes. If the reviewer quotes differently on a later run, the
     /// fingerprint changes and the override no longer applies: the gate fails closed and asks again.
     /// </summary>
-    public static string Of(Finding f) => Of(f.Rule, f.File, f.Evidence, f.Line);
+    public static string Of(Finding f) => Of(f.Rule, f.File, f.Evidence, f.Line, Explanation(f));
 
-    public static string Of(string rule, string? file, string? evidence, int? line)
+    /// <summary>What the reviewer says is wrong, falling back to the quote.</summary>
+    public static string Explanation(Finding f)
     {
-        var anchor = string.IsNullOrWhiteSpace(evidence) ? $"line:{line?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}" : Normalize(evidence);
+        try
+        {
+            var o = JsonNode.Parse(f.RawJson) as JsonObject;
+            foreach (var key in new[] { "failure_scenario", "explanation", "evidence" })
+                if (o?[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s))
+                    return s;
+        }
+        catch (JsonException) { }
+        return f.Evidence ?? "";
+    }
+
+    public static string Of(string rule, string? file, string? evidence, int? line, string? explanation = null)
+    {
+        var anchor = !string.IsNullOrWhiteSpace(evidence) ? Normalize(evidence)
+            : $"line:{line?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}" + (string.IsNullOrWhiteSpace(explanation) ? "" : $"|{Normalize(explanation)}");
         var path = file is null ? "-" : PathMatching.Normalize(file);
         return Hashing.Sha256($"{rule}|{path}|{anchor}")[..DisplayLength];
     }

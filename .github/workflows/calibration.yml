@@ -111,7 +111,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: kit/global.json
 
       # npm, to install the Claude Code version the policy pins (the claude-cli transport).
       - uses: actions/setup-node@v5
@@ -120,7 +120,8 @@ jobs:
           package-manager-cache: false
 
       - name: Build fk
-        run: dotnet build kit/tools/src/FrameworkKit.Cli -c Release -o fk-bin
+        working-directory: kit   # where global.json pins the SDK
+        run: dotnet build tools/src/FrameworkKit.Cli -c Release -o ../fk-bin -p:RestoreLockedMode=true
 
       - name: Restore result cache
         if: inputs.mode == 'pr'
@@ -232,9 +233,16 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          if [ "$(jq '.cases | length' out/report.json)" -gt 0 ]; then
-            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file out/report.md --edit-last \
-              || gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file out/report.md
+          [ "$(jq '.cases | length' out/report.json)" -gt 0 ] || exit 0
+          # The report has its own comment, found by its marker: the bot's newest comment may be the review.
+          marker='<!-- fk:calibration-report -->'
+          { echo "$marker"; head -c 60000 out/report.md; } > comment.md
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.type == \"Bot\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/comments/$id" --method PATCH -F body=@comment.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file comment.md
           fi
 
       - name: File a backlog item on drift, or on a week that could not be measured

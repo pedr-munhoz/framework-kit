@@ -22,6 +22,18 @@ public static partial class OutputParser
 
     public static Parsed Parse(string text, IReadOnlySet<string> allowedRules, string expectedPromptIdentity)
     {
+        try
+        {
+            return Read(text, allowedRules, expectedPromptIdentity);
+        }
+        catch (ArgumentException e)   // a repeated key only surfaces when the object is first read
+        {
+            throw new InvalidOutputException($"not a usable JSON object: {e.Message}");
+        }
+    }
+
+    private static Parsed Read(string text, IReadOnlySet<string> allowedRules, string expectedPromptIdentity)
+    {
         var json = Unfence(text.Trim());
         JsonNode? root;
         try

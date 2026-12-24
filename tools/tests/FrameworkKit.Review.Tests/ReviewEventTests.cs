@@ -38,7 +38,7 @@ public class ReviewEventTests : IDisposable
 
     /// <summary>Verdicts published under a name; the in-progress mark at the start of a review is not one.</summary>
     private int ChecksNamed(string name) =>
-        _gh.Checks.Count(c => c.Name == name && c.Conclusion != FrameworkKit.Review.GitHub.CheckConclusion.InProgress);
+        _gh.Checks.Count(c => c.Name == name && c.Title != "AI review in progress");
 
     private static JsonObject PrEvent(string action) =>
         new() { ["action"] = action, ["pull_request"] = new JsonObject { ["number"] = 7 } };
@@ -82,10 +82,9 @@ public class ReviewEventTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Looks good!", "dev", true)]
     [InlineData("/override 0123456789ab some justification here", "framework-bot[bot]", true)]
     [InlineData("/override 0123456789ab some justification here", "dev", false)]
-    public async Task Comments_without_commands_on_PRs_or_from_bots_do_nothing(string body, string by, bool onPr)
+    public async Task Comments_from_bots_or_outside_PRs_do_nothing(string body, string by, bool onPr)
     {
         await Run("pull_request", PrEvent("opened"));
 
@@ -98,6 +97,19 @@ public class ReviewEventTests : IDisposable
     }
 
     [Fact]
+    public async Task Any_comment_covers_a_command_whose_own_run_never_happened()
+    {
+        await Run("pull_request", PrEvent("opened"));
+        var head = _gh.Prs[7].HeadSha;
+        await Run("issue_comment", CommentEvent($"/approve {head}"));
+        _gh.Comment(7, "/unapprove");                          // its run was replaced while waiting
+
+        await Run("issue_comment", CommentEvent("Looks good!", "someone"));
+
+        Assert.Equal(FrameworkKit.Review.GitHub.CheckConclusion.Failure, _gh.Checks.Last(c => c.Name == "developer-approval").Conclusion);
+    }
+
+    [Fact]
     public async Task A_command_comment_re_evaluates_the_gate()
     {
         await Run("pull_request", PrEvent("opened"));
@@ -106,11 +118,11 @@ public class ReviewEventTests : IDisposable
 
         Assert.Empty(model.Requests);
         Assert.Equal(2, ChecksNamed("ai-review"));
-        Assert.Equal(1, ChecksNamed("developer-approval"));    // an /override is not an approval
+        Assert.Equal(FrameworkKit.Review.GitHub.CheckConclusion.Failure, _gh.Checks.Last(c => c.Name == "developer-approval").Conclusion);    // an /override is not an approval
     }
 
     [Fact]
-    public async Task An_approve_comment_updates_only_the_approval_check()
+    public async Task An_approve_comment_approves_without_calling_the_model()
     {
         await Run("pull_request", PrEvent("opened"));
         var head = _gh.Prs[7].HeadSha;
@@ -119,8 +131,8 @@ public class ReviewEventTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Empty(model.Requests);
-        Assert.Equal(1, ChecksNamed("ai-review"));
-        var approval = _gh.Checks.Last();
+        Assert.Equal(2, ChecksNamed("ai-review"));
+        var approval = _gh.Checks.Last(c => c.Name == "developer-approval");
         Assert.Equal(("developer-approval", FrameworkKit.Review.GitHub.CheckConclusion.Success), (approval.Name, approval.Conclusion));
     }
 
@@ -143,7 +155,7 @@ public class ReviewEventTests : IDisposable
         var (exit, _) = await Run("issue_comment", CommentEvent("/defer Provider outage confirmed on the status page"));
 
         Assert.Equal(0, exit);
-        Assert.Empty(_gh.Checks);
+        Assert.Equal(0, ChecksNamed("ai-review"));
     }
 
     [Theory]

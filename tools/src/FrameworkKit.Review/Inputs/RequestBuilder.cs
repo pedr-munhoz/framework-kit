@@ -55,7 +55,8 @@ public static partial class RequestBuilder
         HarnessTagToken().Replace(content, m => "&lt;" + m.Value[1..]);
 
     private static string EscapeAttribute(string value) =>
-        value.Replace("&", "&amp;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal);
+        value.Replace("&", "&amp;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
 
     private static void EnsureNewline(StringBuilder sb)
     {
