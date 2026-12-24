@@ -13,4 +13,4 @@ calibration, run from GitHub Actions by a project that pins this repository.
 
 Build and test with .NET 10: `dotnet test tools/FrameworkKit.slnx` and `bash bootstrap/tests/run-tests.sh`.
 
-No licence has been chosen yet.
+Licensed under the [Apache License 2.0](LICENSE).
