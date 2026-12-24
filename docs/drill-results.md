@@ -20,6 +20,25 @@ in the kit because of them.
 The drills were tracked as issues 3 to 10 of `framework-sandbox-2`, in drill order. The repository was archived
 with those issues open; the table above is their record. Workflow artifacts linked here expire.
 
+## Live run on v0.3.0
+
+Run on 2026-12-24 on a new public repository, `framework-sandbox-3`, with the kit at `main` (`eccc4ff`, version
+0.3.0) and `claude-sonnet-5-6` as the review model. Drills 4, 6 and 8 were not repeated.
+
+| Check | Outcome |
+|---|---|
+| Drill 1, calibration baseline ([run](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/51642616820)) | 10 cases, 3 runs each: 8 passed, CODE-010 and FW-007 unstable (2 of 3). 149,427 tokens in, 37,639 out |
+| Drills 2 and 3, approval and reset | As expected. A bare `/approve` was rejected, and the approval did not carry over to the next commit |
+| Drill 5, hidden framework loosening | Blocked as expected (F1 twice, F2, F3) |
+| Drill 7, review model change ([run](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/51645487357)) | Candidate `claude-opus-5-6` passed all 10 cases with no regression. F7 reported. 298,793 tokens in, 59,211 out |
+| Result cache (re-run of the drill 7 run) | All 60 calls came from the cache |
+| Push to the default branch | The run succeeded |
+| Hourly scheduled run | **Not observed.** No run by 18:00 GMT-3, although the repository was created at about 15:12 GMT-3 |
+
+This covered `pull_request_target` with the `fk-review` environment and the Actions policy.
+
+Found: the bot token step warns that its `app-id` input is deprecated (#45).
+
 ## Changes to the kit
 
 | Found | Change | Release |
@@ -37,8 +56,8 @@ with those issues open; the table above is their record. Workflow artifacts link
 
 ## Not yet exercised on a live repository
 
+- The hourly and weekly schedules on v0.3.0.
+- The policy update on a bootstrap re-run.
 - Reusing calibration results after a description edit.
 - Running drill 02 a second time (covered by the script tests only).
-- The corrected threshold wording and the widened F7: drills 6 and 7 were not repeated.
-- v0.2.5.
-- `pull_request_target` with the `fk-review` environment and the Actions policy (probed separately, not run with the kit).
+- The corrected threshold wording: drill 6 was not repeated.
