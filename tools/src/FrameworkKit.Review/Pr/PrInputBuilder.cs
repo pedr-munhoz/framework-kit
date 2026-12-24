@@ -25,7 +25,7 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
                 AddStory(sections, pr);
                 AddExampleMap(sections, pr);
                 AddExistingSpecs(sections, pr, files);
-                AddContextPolicy(sections, "policy", entry.ContextPolicy, pr.HeadSha, files);
+                AddGatePolicy(sections, entry.ContextPolicy, pr, files);
                 break;
 
             case "framework":
@@ -41,7 +41,7 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
                 AddStory(sections, pr);
                 AddSpecs(sections, pr);
                 sections.Add(Section.OfText("commits", Commits(pr)));
-                AddContextPolicy(sections, "policy", entry.ContextPolicy, pr.HeadSha, files);
+                AddGatePolicy(sections, entry.ContextPolicy, pr, files);
                 break;
         }
 
@@ -112,7 +112,7 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
 
     internal static bool TracesTo(string featureContent, int issueNumber) =>
         TraceabilityRegex().Matches(featureContent)
-            .Any(m => int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture) == issueNumber);
+            .Any(m => int.TryParse(m.Groups["n"].Value, CultureInfo.InvariantCulture, out var n) && n == issueNumber);
 
     private string Commits(PrContext pr)
     {
@@ -140,6 +140,37 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
         if (docs.Count > 0) sections.Add(Section.OfDocuments(tag, docs));
     }
 
+    /// <summary>
+    /// The policy a change is judged against. The protected paths come from the base, so a change cannot take
+    /// a path off the list it is checked against; a registry the change edits is shown as it was and as it is.
+    /// </summary>
+    private void AddGatePolicy(List<Section> sections, IEnumerable<string> paths, PrContext pr, IReadOnlyList<ChangedFile> changed)
+    {
+        var changedPaths = changed.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        var docs = new List<InputDocument>();
+        foreach (var path in paths.Where(p => !changedPaths.Contains(p)))
+        {
+            var before = git.Show(pr.BaseSha, path);
+            var after = path == ProtectedPaths ? before : git.Show(pr.HeadSha, path);
+            if (before == after)
+            {
+                if (after is not null) docs.Add(new InputDocument(path, after));
+                continue;
+            }
+            docs.Add(new InputDocument(path, before ?? "[DOES NOT EXIST BEFORE THIS PR]", "before"));
+            docs.Add(new InputDocument(path, after ?? "[DELETED BY THIS PR]", "after"));
+        }
+        if (docs.Count > 0) sections.Add(Section.OfDocuments("policy", docs));
+    }
+
+    private const string ProtectedPaths = "policy/protected-paths.yaml";
+
+    private string? TextAt(string rev, string path)
+    {
+        var content = git.Show(rev, path);
+        return content is not null && content.Contains('\0') ? "[binary file, content not shown]" : content;
+    }
+
     private IEnumerable<string> RelatedPolicyPaths(string rev, IReadOnlyList<ChangedFile> changed) =>
         ListFiles(rev, "policy/");
 
@@ -165,14 +196,14 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
         {
             if (beforeAndAfter)
             {
-                var before = f.Kind == ChangeKind.Added ? null : git.Show(pr.BaseSha, f.OldPath);
-                var after = f.Kind == ChangeKind.Deleted ? null : git.Show(pr.HeadSha, f.Path);
+                var before = f.Kind == ChangeKind.Added ? null : TextAt(pr.BaseSha, f.OldPath);
+                var after = f.Kind == ChangeKind.Deleted ? null : TextAt(pr.HeadSha, f.Path);
                 docs.Add(new InputDocument(f.OldPath, before is null ? "[DOES NOT EXIST BEFORE THIS PR]" : Shorten(before, f, pr, newSide: false), "before"));
                 docs.Add(new InputDocument(f.Path, after is null ? "[DELETED BY THIS PR]" : Shorten(after, f, pr, newSide: true), "after"));
             }
             else
             {
-                var after = f.Kind == ChangeKind.Deleted ? null : git.Show(pr.HeadSha, f.Path);
+                var after = f.Kind == ChangeKind.Deleted ? null : TextAt(pr.HeadSha, f.Path);
                 docs.Add(new InputDocument(f.Path, after is null ? "[DELETED BY THIS PR]" : Shorten(after, f, pr, newSide: true)));
             }
         }

@@ -23,8 +23,17 @@ public sealed record ReviewPolicy(
         if (!File.Exists(path))
             throw new PolicyException($"review policy not found: {path}");
 
-        var dto = Deserializer.Deserialize<ReviewYaml>(File.ReadAllText(path))
+        ReviewYaml dto;
+        try
+        {
+            dto = Deserializer.Deserialize<ReviewYaml>(File.ReadAllText(path))
                   ?? throw new PolicyException($"review policy is empty: {path}");
+        }
+        catch (YamlDotNet.Core.YamlException e)
+        {
+            // A misspelled key must not silently fall back to a default.
+            throw new PolicyException($"review.yaml: line {e.Start.Line}: {e.InnerException?.Message ?? e.Message}");
+        }
 
         if (string.IsNullOrWhiteSpace(dto.Model))
             throw new PolicyException("review.yaml: 'model' is required");
@@ -129,7 +138,6 @@ public sealed record ReviewPolicy(
 
     private static readonly IDeserializer Deserializer = new DeserializerBuilder()
         .WithNamingConvention(UnderscoredNamingConvention.Instance)
-        .IgnoreUnmatchedProperties()
         .Build();
 
     // --- YAML shapes -------------------------------------------------------------

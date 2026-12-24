@@ -10,7 +10,7 @@ public sealed record PullRequestInfo(
     string BaseSha, string HeadSha, string HeadRepository, bool Open, string BaseRef, string DefaultBranch,
     string? MergeCommitSha = null);
 
-public sealed record CheckRunInfo(long Id, string HeadSha, string? Conclusion, string? Text, DateTimeOffset? CompletedAt);
+public sealed record CheckRunInfo(long Id, string HeadSha, string? Conclusion, string? Text, DateTimeOffset? CompletedAt, string? Summary = null);
 
 /// <summary>InProgress is a check run without a conclusion yet; it satisfies no required check.</summary>
 public enum CheckConclusion { Success, Failure, ActionRequired, InProgress }
@@ -34,10 +34,13 @@ public sealed class GitHubRestClient : IGitHubApi
     private readonly HttpClient _http;
     private readonly string _repo;
     private readonly long _appId;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)];
 
     /// <param name="appId">The framework-bot App. Only check runs written by it are read back.</param>
-    public GitHubRestClient(HttpClient http, string repository, string token, long appId)
+    public GitHubRestClient(HttpClient http, string repository, string token, long appId, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
+        _delay = delay ?? Task.Delay;
         _appId = appId;
         _http = http;
         _repo = repository;
@@ -92,7 +95,7 @@ public sealed class GitHubRestClient : IGitHubApi
 
     public async Task<IssueInfo?> GetIssueAsync(int number, CancellationToken ct)
     {
-        using var resp = await _http.GetAsync($"repos/{_repo}/issues/{number}", ct);
+        using var resp = await SendAsync(() => _http.GetAsync($"repos/{_repo}/issues/{number}", ct), ct);
         if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
         resp.EnsureSuccessStatusCode();
         var issue = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct))!;
@@ -128,7 +131,8 @@ public sealed class GitHubRestClient : IGitHubApi
             run["head_sha"]!.GetValue<string>(),
             run["conclusion"]?.GetValue<string>(),
             run["output"]?["text"]?.GetValue<string>(),
-            run["completed_at"]?.GetValue<string>() is { } c ? DateTimeOffset.Parse(c, System.Globalization.CultureInfo.InvariantCulture) : null);
+            run["completed_at"]?.GetValue<string>() is { } c ? DateTimeOffset.Parse(c, System.Globalization.CultureInfo.InvariantCulture) : null,
+            run["output"]?["summary"]?.GetValue<string>());
     }
 
     public async Task CreateCheckRunAsync(string headSha, string name, CheckConclusion conclusion, string title, string summary, string text, CancellationToken ct)
@@ -152,7 +156,7 @@ public sealed class GitHubRestClient : IGitHubApi
                 CheckConclusion.ActionRequired => "action_required",
                 _ => "failure",
             };
-        using var resp = await _http.PostAsJsonAsync($"repos/{_repo}/check-runs", body, ct);
+        using var resp = await SendAsync(() => _http.PostAsJsonAsync($"repos/{_repo}/check-runs", body, ct), ct);
         await EnsureOk(resp, ct);
     }
 
@@ -160,10 +164,10 @@ public sealed class GitHubRestClient : IGitHubApi
     {
         var existing = (await ListIssueCommentsAsync(number, ct))
             .LastOrDefault(c => c.Body.Contains(marker, StringComparison.Ordinal) && c.AuthorLogin.EndsWith("[bot]", StringComparison.Ordinal));
-        var payload = new JsonObject { ["body"] = body };
-        using var resp = existing is null
-            ? await _http.PostAsJsonAsync($"repos/{_repo}/issues/{number}/comments", payload, ct)
-            : await _http.PatchAsJsonAsync($"repos/{_repo}/issues/comments/{existing.Id}", payload, ct);
+        var payload = new JsonObject { ["body"] = Clip(body, 65_000) };
+        using var resp = await SendAsync(() => existing is null
+            ? _http.PostAsJsonAsync($"repos/{_repo}/issues/{number}/comments", payload, ct)
+            : _http.PatchAsJsonAsync($"repos/{_repo}/issues/comments/{existing.Id}", payload, ct), ct);
         await EnsureOk(resp, ct);
     }
 
@@ -178,9 +182,27 @@ public sealed class GitHubRestClient : IGitHubApi
 
     private async Task<JsonNode> GetJson(string url, CancellationToken ct)
     {
-        using var resp = await _http.GetAsync(url, ct);
+        using var resp = await SendAsync(() => _http.GetAsync(url, ct), ct);
         await EnsureOk(resp, ct);
         return JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct))!;
+    }
+
+    /// <summary>One brief error must not discard a finished review: server errors and network failures are retried.</summary>
+    private async Task<HttpResponseMessage> SendAsync(Func<Task<HttpResponseMessage>> send, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var last = attempt == Backoff.Length;
+            try
+            {
+                var response = await send();
+                if ((int)response.StatusCode < 500 || last) return response;
+                response.Dispose();
+            }
+            catch (HttpRequestException) when (!last) { }
+            catch (TaskCanceledException) when (!last && !ct.IsCancellationRequested) { }   // timeout
+            await _delay(Backoff[attempt], ct);
+        }
     }
 
     private static async Task EnsureOk(HttpResponseMessage resp, CancellationToken ct)

@@ -20,9 +20,8 @@ internal static class ReviewCommands
         fk review-event --event-name <name> --event-path <file> --repo <checkout> --repository <owner/name> [options]
 
           pull_request opened/synchronize/reopened/edited/ready_for_review → publish the approval check, run the reviews
-          pull_request labeled/unlabeled                                  → re-evaluate the gate (no model call)
-          issue_comment with /override or /defer on a PR                  → re-evaluate the gate (no model call)
-          issue_comment with /approve <sha> or /unapprove                  → re-evaluate the developer-approval check
+          pull_request labeled/unlabeled                                  → re-evaluate both checks (no model call)
+          issue_comment created/edited/deleted on a PR, not by a bot      → re-evaluate both checks (no model call)
           push to the default branch                                      → post-merge re-review if the PR was deferred
           schedule / workflow_dispatch                                    → retry reviews that could not reach a verdict
 
@@ -99,25 +98,17 @@ internal static class ReviewCommands
                 return Report(await service.ReviewPullRequestAsync(n, calibration, ct));
             }
 
+            // Every label or comment event reads all comments again and republishes both checks. GitHub keeps only
+            // one run waiting per group, so the run that replaces another must cover what that one would have done.
             case "pull_request" when action is "labeled" or "unlabeled":
-            {
-                var n = payload["pull_request"]!["number"]!.GetValue<int>();
-                return Report(await service.ReevaluateAsync(n, ct));
-            }
+                return await ReevaluateBothAsync(service, payload["pull_request"]!["number"]!.GetValue<int>(), ct);
 
             case "issue_comment" when action is "created" or "edited" or "deleted":
             {
                 if (payload["issue"]?["pull_request"] is null) return Nothing("comment is not on a pull request");
                 var author = payload["comment"]?["user"]?["login"]?.GetValue<string>() ?? "";
                 if (author.EndsWith("[bot]", StringComparison.Ordinal)) return Nothing("comment by a bot");
-                // An edit can remove a command, so the earlier text counts for deciding whether to look again.
-                var body = (payload["comment"]?["body"]?.GetValue<string>() ?? "") + "\n" + (payload["changes"]?["body"]?["from"]?.GetValue<string>() ?? "");
-                var gateCommand = HasCommand(body);
-                var approvalCommand = Approval.HasCommand(body);
-                if (!gateCommand && !approvalCommand) return Nothing("comment has no /override, /defer, /approve or /unapprove command");
-                var n = payload["issue"]!["number"]!.GetValue<int>();
-                if (approvalCommand) ReportApproval(await service.EvaluateApprovalAsync(n, ct));
-                return gateCommand ? Report(await service.ReevaluateAsync(n, ct)) : 0;
+                return await ReevaluateBothAsync(service, payload["issue"]!["number"]!.GetValue<int>(), ct);
             }
 
             case "push":
@@ -135,6 +126,9 @@ internal static class ReviewCommands
                 var merges = await service.RetryErroredMergesAsync("HEAD", RecentMergeDepth, ct);
                 foreach (var (sha, outcome) in merges)
                     Console.WriteLine($"merge {sha[..7]}: {outcome.Decision.Title}");
+                foreach (var failure in service.Failures)
+                    Console.Error.WriteLine(failure);
+                if (service.Failures.Count > 0) return 64;
                 var codes = retried.Select(r => r.Outcome.ExitCode).Concat(merges.Select(m => m.Outcome.ExitCode)).ToList();
                 return codes.Count == 0 ? Nothing("no reviews waiting on the service") : codes.Max();
             }
@@ -144,9 +138,11 @@ internal static class ReviewCommands
         }
     }
 
-    internal static bool HasCommand(string body) =>
-        body.Split('\n').Any(l => l.TrimStart().StartsWith("/override", StringComparison.Ordinal)
-                                  || l.TrimStart().StartsWith("/defer", StringComparison.Ordinal));
+    private static async Task<int> ReevaluateBothAsync(PrReviewService service, int number, CancellationToken ct)
+    {
+        ReportApproval(await service.EvaluateApprovalAsync(number, ct));
+        return Report(await service.ReevaluateAsync(number, ct));
+    }
 
     private static int Report(GateOutcome? outcome, string? noneReason = null)
     {

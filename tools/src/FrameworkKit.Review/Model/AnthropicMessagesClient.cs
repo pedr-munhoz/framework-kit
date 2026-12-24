@@ -74,6 +74,18 @@ public sealed class AnthropicMessagesClient(HttpClient http, string apiKey, Func
 
     internal static ModelResponse ParseSuccess(string payload)
     {
+        try
+        {
+            return Read(payload);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            throw new ModelUnavailableException($"the API reply could not be read: {e.Message}", e);
+        }
+    }
+
+    private static ModelResponse Read(string payload)
+    {
         var root = JsonNode.Parse(payload) ?? throw new ModelUnavailableException("empty response body");
         var text = string.Concat(
             (root["content"] as JsonArray ?? [])

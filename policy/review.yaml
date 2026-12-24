@@ -51,28 +51,21 @@ gate:
   developer_login: OWNER            # TODO on adoption: the only account whose /override and /defer comments count
   # The review status fails while any finding with severity "blocking" is neither
   # fixed (absent from a later run on the new head SHA) nor overridden.
-  block_on: blocking
   # Override: a developer comment "/override <fingerprint> <one-line justification>".
   # Fingerprint = sha256(rule + file + normalized evidence), computed by CI, not by the model.
-  override_requires_justification: true
   min_justification_chars: 15
   # Reviewer-integrity findings (rule G1) cannot be overridden; the content must be removed.
   non_overridable_rules: [G1]
 
 outage:
-  retry_backoff_minutes: [1, 5, 15, 60]
   deferral_threshold_hours: 24      # lowering this value loosens a gate
   deferral_label: "ai-review-deferred"
   # Deferral also needs a developer comment "/defer <justification>". The review then re-runs on the
   # merge commit as soon as the service returns; a blocking finding there is a commit-deterministic failure.
 
-budget:
-  # The caps below apply to API billing and are not enforced by the harness: set them as spend limits at the
-  # provider. On claude-cli the cap is the subscription's usage limit; keep paid extra usage turned off.
-  monthly_usd_cap: 30               # policy value; tune via PR
-  # When the cap is reached the review is treated as unavailable (outage path),
-  # never silently skipped.
-  on_cap_reached: outage
+# Spending caps are not enforced by the harness: set them as spend limits at the provider. On claude-cli the
+# cap is the subscription's usage limit; keep paid extra usage turned off. A reached cap makes the review
+# unavailable (outage path), never silently skipped.
 
 limits:
   # A review request larger than this is not sent: the PR is reported not reviewable ("split the change").
@@ -91,6 +84,3 @@ calibration:
   runs_per_case: 3                  # lowering this loosens a gate
   max_attempts_on_invalid_output: 2 # a response that is not valid review JSON is retried once, then the run is "errored"
   parallelism: 4
-  monthly_usd_cap: 15               # separate from the PR-review cap so calibration cannot starve reviews
-
-fallback_models: []                 # each entry must be pinned and have passed the calibration set

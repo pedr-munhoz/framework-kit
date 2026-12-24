@@ -58,6 +58,8 @@ public static class ScopePlanner
                                   || current.BehaviorFingerprint(c.Prompt) != candidate.BehaviorFingerprint(c.Prompt);
             currentCases.TryGetValue(c.Id, out var before);
             var caseChanged = before is null || before.ContentHash != c.ContentHash;
+            if (before is not null && caseChanged)
+                warnings.Add($"case {c.Id} is changed by this PR; check that its inputs and expectations are not weaker");
 
             if (behaviorChanged && before is not null)
                 planned.Add(new PlannedCase(c, true, DescribeBehaviorChange(candidate, current, c.Prompt)));

@@ -29,7 +29,8 @@ public sealed class CalibrationRunner(
         ReviewConfiguration? current,
         CancellationToken ct)
     {
-        var runs = candidate.Policy.Calibration.RunsPerCase;
+        // The change under test cannot lower how often its own cases are run.
+        var runs = Math.Max(candidate.Policy.Calibration.RunsPerCase, current?.Policy.Calibration.RunsPerCase ?? 0);
         var gate = new SemaphoreSlim(Math.Max(1, candidate.Policy.Calibration.Parallelism));
 
         var tasks = plan.Cases.Select(async planned =>

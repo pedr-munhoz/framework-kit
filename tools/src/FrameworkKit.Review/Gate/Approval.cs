@@ -124,10 +124,6 @@ public static partial class Approval
         return new ApprovalDecision(approving is not null, headSha, title, notes, approving);
     }
 
-    public static bool HasCommand(string body) =>
-        body.Split('\n').Any(l => l.TrimStart().StartsWith("/approve", StringComparison.Ordinal)
-                                  || l.TrimStart().StartsWith("/unapprove", StringComparison.Ordinal));
-
     private static string Clip(string s) => s.Length <= 80 ? s : s[..80] + "…";
 
     [GeneratedRegex(@"^/approve(?:\s+(?<sha>[0-9a-fA-F]{40}))?$")]

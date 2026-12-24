@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using FrameworkKit.Review.Calibration;
 using FrameworkKit.Review.Git;
 using FrameworkKit.Review.GitHub;
@@ -37,9 +36,17 @@ public sealed class PrReviewService(
     Func<DateTimeOffset>? clock = null,
     string? outDir = null,
     bool publish = true,
-    KitSource? kit = null)
+    KitSource? kit = null,
+    TimeSpan? timeLimit = null)
 {
+    private const string CalibrationCheckName = "review-calibration";   // written by calibration.yml
+
     private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
+    private readonly TimeSpan _timeLimit = timeLimit ?? TimeSpan.FromMinutes(20);   // below the job's 30
+    private readonly List<string> _failures = [];
+
+    /// <summary>Items a scheduled run could not process. The others were still processed.</summary>
+    public IReadOnlyList<string> Failures => _failures;
 
     /// <summary>Whether this PR is one the gates apply to: open, with the default branch as its base.</summary>
     public async Task<bool> IsGatedAsync(int number, CancellationToken ct)
@@ -49,7 +56,7 @@ public sealed class PrReviewService(
     }
 
     /// <summary>Runs the reviews for the PR's current head and publishes the gate.</summary>
-    public async Task<GateOutcome> ReviewPullRequestAsync(int number, string? calibrationReport, CancellationToken ct)
+    public async Task<GateOutcome> ReviewPullRequestAsync(int number, string? calibrationReport, CancellationToken ct, bool onlyErrored = false)
     {
         var pr = await github.GetPullRequestAsync(number, ct);
         EnsureSameRepository(pr);
@@ -59,11 +66,16 @@ public sealed class PrReviewService(
         var context = new PrContext(pr.Number, pr.Title, pr.Body, pr.Labels, pr.AuthorLogin, pr.BaseSha, pr.HeadSha, story);
 
         var previous = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct))?.Text);
-        // An earlier success must not stand while a new review runs. The record stays on the check meanwhile.
-        if (publish)
-            await github.CreateCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, CheckConclusion.InProgress, "AI review in progress",
-                "The review is running.", previous?.ToCheckText() ?? "", ct);
-        var record = await RunReviewsAsync(context, policy, prompts, previous, calibrationReport, $"pr{number}", ct);
+        // Written before the model is asked: an earlier success does not stand during this run, and a job that
+        // dies leaves a record the hourly retry picks up.
+        async Task MarkStarted(ReviewRecord pending)
+        {
+            if (publish)
+                await github.CreateCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, CheckConclusion.Failure, "AI review in progress",
+                    "The review is running.", pending.ToCheckText(), ct);
+        }
+
+        var record = await RunReviewsAsync(context, policy, prompts, previous, calibrationReport, $"pr{number}", ct, onlyErrored, MarkStarted);
 
         return await DecideAndPublishAsync(pr, record, policy, ct);
     }
@@ -78,7 +90,7 @@ public sealed class PrReviewService(
 
         var check = await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct);
         var record = ReviewRecord.FromCheckText(check?.Text);
-        if (record is null || record.HeadSha != pr.HeadSha || check!.Conclusion is null) return null; // the review for this head has not finished
+        if (record is null || record.HeadSha != pr.HeadSha || record.IsRunning(_now())) return null; // the review for this head has not finished
 
         return await DecideAndPublishAsync(pr, record, policy, ct);
     }
@@ -109,12 +121,17 @@ public sealed class PrReviewService(
         var results = new List<(int, GateOutcome)>();
         foreach (var n in await github.ListOpenPullRequestsAsync(ct))
         {
-            var pr = await github.GetPullRequestAsync(n, ct);
-            if (pr.HeadRepository != repository || !TargetsDefaultBranch(pr)) continue;
-            var (policy, _) = await LoadGateConfigurationAsync(pr, ct);
-            var record = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct))?.Text);
-            if (record is { AnyErrored: true } && record.HeadSha == pr.HeadSha)
-                results.Add((n, await ReviewPullRequestAsync(n, null, ct)));
+            await Isolated($"PR #{n}", async () =>
+            {
+                var pr = await github.GetPullRequestAsync(n, ct);
+                if (pr.HeadRepository != repository || !TargetsDefaultBranch(pr)) return;
+                if (!HasPolicy(await github.GetBranchHeadAsync(pr.DefaultBranch, ct))) return;
+                var (policy, _) = await LoadGateConfigurationAsync(pr, ct);
+                var record = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct))?.Text);
+                if (record is not { AnyErrored: true } || record.HeadSha != pr.HeadSha || record.IsRunning(_now()) || record.RetriesExhausted) return;
+                var calibration = (await github.GetLatestCheckRunAsync(pr.HeadSha, CalibrationCheckName, ct))?.Summary;
+                results.Add((n, await ReviewPullRequestAsync(n, string.IsNullOrWhiteSpace(calibration) ? null : calibration, ct, onlyErrored: true)));
+            }, ct);
         }
         return results;
     }
@@ -129,8 +146,11 @@ public sealed class PrReviewService(
         var results = new List<(string, GateOutcome)>();
         foreach (var sha in git.RecentCommits(branchRev, depth))
         {
-            if (await ReviewDeferredMergeAsync(sha, ct, onlyUnfinished: true) is { } outcome)
-                results.Add((sha, outcome));
+            await Isolated($"merge {sha[..7]}", async () =>
+            {
+                if (await ReviewDeferredMergeAsync(sha, ct, onlyUnfinished: true) is { } outcome)
+                    results.Add((sha, outcome));
+            }, ct);
         }
         return results;
     }
@@ -149,6 +169,7 @@ public sealed class PrReviewService(
         // A rebase merge puts several commits on the branch; the PR's merge commit is the last of them.
         foreach (var pr in (await github.ListPullRequestsForCommitAsync(sha, ct)).Where(p => p.MergeCommitSha == sha))
         {
+            if (!HasPolicy(pr.BaseSha)) continue;   // merged before the kit was added
             var (prPolicy, _) = LoadBaseConfiguration(pr.BaseSha);
             var granted = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, prPolicy.Gate.CheckName, ct))?.Text);
             // The saved grant outlives the label, which anyone can remove after the merge.
@@ -169,7 +190,7 @@ public sealed class PrReviewService(
         var checkName = policy.Gate.CheckName + "-post-merge";
         var check = await github.GetLatestCheckRunAsync(sha, checkName, ct);
         var previous = ReviewRecord.FromCheckText(check?.Text);
-        if (onlyUnfinished && check?.Conclusion is not null && previous is { AnyErrored: false }) return null;
+        if (onlyUnfinished && check?.Conclusion is not null && previous is not null && (!previous.AnyErrored || previous.RetriesExhausted)) return null;
 
         var story = PrContext.StoryNumber(pr.Body) is { } s ? await github.GetIssueAsync(s, ct) : null;
         var context = new PrContext(pr.Number, pr.Title, pr.Body, pr.Labels, pr.AuthorLogin, from, sha, story);
@@ -193,32 +214,57 @@ public sealed class PrReviewService(
 
     internal async Task<ReviewRecord> RunReviewsAsync(
         PrContext context, ReviewPolicy policy, IReadOnlyDictionary<string, PromptFile> prompts,
-        ReviewRecord? previous, string? calibrationReport, string tracePrefix, CancellationToken ct)
+        ReviewRecord? previous, string? calibrationReport, string tracePrefix, CancellationToken ct,
+        bool onlyErrored = false, Func<ReviewRecord, Task>? started = null)
     {
         var files = git.ChangedFiles(context.BaseSha, context.HeadSha);
-        var routed = PromptRouter.Route(files, policy);
+        var routed = PromptRouter.Route(files, policy).ToList();
         var builder = new PrInputBuilder(git, policy, kit);
         var reviewer = new Reviewer(model, policy);
+        var earlier = previous?.HeadSha == context.HeadSha ? previous : null;
 
-        var reviews = new List<PromptReview>();
-        foreach (var (key, promptFiles) in routed)
-        {
-            var prompt = prompts[key];
-            var input = builder.Build(key, promptFiles, context, key == "framework" ? calibrationReport : null);
-            var result = await reviewer.ReviewAsync(prompt, input, $"{tracePrefix}/{key}/run1", ct);
-            reviews.Add(CarryForward(ToPromptReview(key, prompt, policy.Model, result), previous, context.HeadSha));
-        }
+        // A retry keeps the answers already given for this head by the same prompt and model.
+        PromptReview? Answered(string key) => onlyErrored
+            ? earlier?.Reviews.FirstOrDefault(r => r.Prompt == key && r.Status == ReviewStatus.Ok
+                && r.PromptIdentity == prompts[key].Identity && r.Model == policy.Model)
+            : null;
 
         var now = _now();
-        DateTimeOffset? firstErrored = null;
-        if (reviews.Any(r => r.Status == ReviewStatus.Errored))
+        var erroredSince = earlier is { AnyErrored: true } ? earlier.FirstErroredAt ?? earlier.RanAt : now;
+        ReviewRecord Record(IReadOnlyList<PromptReview> reviews, int unusableRuns) => new(1, context.BaseSha, context.HeadSha, now,
+            reviews.Any(r => r.Status == ReviewStatus.Errored) ? erroredSince : null,
+            CalibrationRunner.HarnessVersion, reviews, UnusableRuns: unusableRuns);
+
+        var inputs = routed.Where(r => Answered(r.Key) is null)
+            .ToDictionary(r => r.Key, r => builder.Build(r.Key, r.Value, context, r.Key == "framework" ? calibrationReport : null), StringComparer.Ordinal);
+
+        if (started is not null)
+            await started(Record(routed.Select(r => Answered(r.Key) ?? new PromptReview(r.Key, prompts[r.Key].Identity, policy.Model,
+                ReviewStatus.Errored, ReviewRecord.Pending,
+                earlier?.Reviews.FirstOrDefault(p => p.Prompt == r.Key)?.Findings ?? [], [], [], 0, 0)).ToList(), earlier?.UnusableRuns ?? 0));
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(_timeLimit);
+
+        async Task<PromptReview> Ask(string key)
         {
-            firstErrored = previous is { AnyErrored: true } && previous.HeadSha == context.HeadSha
-                ? previous.FirstErroredAt ?? previous.RanAt
-                : now;
+            var prompt = prompts[key];
+            ReviewResult result;
+            try
+            {
+                result = await reviewer.ReviewAsync(prompt, inputs[key], $"{tracePrefix}/{key}/run1", limit.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                result = ReviewResult.Errored("model unavailable: the review time limit was reached", 1);
+            }
+            return CarryForward(ToPromptReview(key, prompt, policy.Model, result, policy.Gate.NonOverridableRules), previous, context.HeadSha);
         }
 
-        return new ReviewRecord(1, context.BaseSha, context.HeadSha, now, firstErrored, CalibrationRunner.HarnessVersion, reviews);
+        // In parallel, so one slow prompt does not use up the time of the others.
+        var reviews = await Task.WhenAll(routed.Select(r => Answered(r.Key) is { } kept ? Task.FromResult(kept) : Ask(r.Key)).ToList());
+
+        return Record(reviews, reviews.Any(r => r.Unusable) ? (earlier?.UnusableRuns ?? 0) + 1 : 0);
     }
 
     /// <summary>
@@ -295,36 +341,41 @@ public sealed class PrReviewService(
         return LoadBaseConfiguration(await github.GetBranchHeadAsync(pr.DefaultBranch, ct));
     }
 
+    private bool HasPolicy(string rev) => git.Show(rev, "policy/review.yaml") is not null;
+
+    /// <summary>One item's failure does not stop the rest of a scheduled run.</summary>
+    private async Task Isolated(string item, Func<Task> work, CancellationToken ct)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            _failures.Add($"{item}: {e.Message}");
+        }
+    }
+
     private void EnsureSameRepository(PullRequestInfo pr)
     {
         if (!string.Equals(pr.HeadRepository, repository, StringComparison.OrdinalIgnoreCase))
             throw new PolicyException($"PR #{pr.Number} comes from {pr.HeadRepository}; reviews run only for branches of {repository}");
     }
 
-    internal static PromptReview ToPromptReview(string key, PromptFile prompt, string model, ReviewResult r) => new(
+    internal static PromptReview ToPromptReview(string key, PromptFile prompt, string model, ReviewResult r, IReadOnlySet<string> nonOverridable) => new(
         key,
         prompt.Identity,
         model,
         r.Status,
         r.Error,
-        r.Findings.Select(f => new RecordedFinding(Fingerprint.Of(f), f.Rule, f.Severity, f.File, f.Line, f.Evidence, Detail(f))).ToList(),
+        // A rule that cannot be overridden cannot be downgraded to advisory by the model either.
+        r.Findings.Select(f => new RecordedFinding(Fingerprint.Of(f), f.Rule, nonOverridable.Contains(f.Rule) ? Severity.Blocking : f.Severity,
+            f.File, f.Line, f.Evidence, Fingerprint.Explanation(f))).ToList(),
         r.NotReviewable,
         r.Warnings,
         r.InputTokens,
-        r.OutputTokens);
-
-    private static string Detail(Finding f)
-    {
-        try
-        {
-            var o = JsonNode.Parse(f.RawJson) as JsonObject;
-            foreach (var key in new[] { "failure_scenario", "explanation", "evidence" })
-                if (o?[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s))
-                    return s;
-        }
-        catch (JsonException) { }
-        return f.Evidence ?? "";
-    }
+        r.OutputTokens,
+        r.Unusable);
 
     private async Task WriteOutputs(ReviewRecord record, GateDecision decision, string markdown)
     {
