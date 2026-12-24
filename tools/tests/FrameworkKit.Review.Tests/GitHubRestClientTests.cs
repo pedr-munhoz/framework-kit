@@ -22,7 +22,7 @@ public class GitHubRestClientTests
 
     private static Stub Runs(int writtenBy) => new(path => path.EndsWith("/check-runs", StringComparison.Ordinal)
         ? """{"check_runs":[{"id":5}]}"""
-        : $$"""{"head_sha":"abc","conclusion":"success","app":{"id":{{writtenBy}}},"output":{"text":"t"}}""");
+        : "{\"head_sha\":\"abc\",\"conclusion\":\"success\",\"app\":{\"id\":" + writtenBy + "},\"output\":{\"text\":\"t\"}}");
 
     private static Task<CheckRunInfo?> Latest(Stub stub) =>
         new GitHubRestClient(new HttpClient(stub), "dev/catalogue", "token", appId: 42)
