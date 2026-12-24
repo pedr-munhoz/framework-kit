@@ -175,7 +175,7 @@ public sealed class PrReviewService(
             var prompt = prompts[key];
             var input = builder.Build(key, promptFiles, context, key == "framework" ? calibrationReport : null);
             var result = await reviewer.ReviewAsync(prompt, input, $"{tracePrefix}/{key}/run1", ct);
-            reviews.Add(ToPromptReview(key, prompt, policy.Model, result));
+            reviews.Add(CarryForward(ToPromptReview(key, prompt, policy.Model, result), previous, context.HeadSha));
         }
 
         var now = _now();
@@ -188,6 +188,22 @@ public sealed class PrReviewService(
         }
 
         return new ReviewRecord(1, context.BaseSha, context.HeadSha, now, firstErrored, CalibrationRunner.HarnessVersion, reviews);
+    }
+
+    /// <summary>
+    /// A blocking finding clears only when it is absent on a new head, or by override. Another run on the
+    /// same head keeps the earlier blocking findings, whatever the model answers this time.
+    /// </summary>
+    private static PromptReview CarryForward(PromptReview current, ReviewRecord? previous, string headSha)
+    {
+        if (previous is null || previous.HeadSha != headSha) return current;
+        var seen = current.Findings.Where(f => f.Severity == Severity.Blocking).Select(f => f.Fingerprint).ToHashSet(StringComparer.Ordinal);
+        var carried = previous.Reviews
+            .Where(r => r.Prompt == current.Prompt)
+            .SelectMany(r => r.Findings)
+            .Where(f => f.Severity == Severity.Blocking && !seen.Contains(f.Fingerprint))
+            .ToList();
+        return carried.Count == 0 ? current : current with { Findings = [.. current.Findings, .. carried] };
     }
 
     private async Task<GateOutcome> DecideAndPublishAsync(PullRequestInfo pr, ReviewRecord record, ReviewPolicy policy, CancellationToken ct)
