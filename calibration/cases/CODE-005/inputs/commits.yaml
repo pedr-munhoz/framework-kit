@@ -1,0 +1,5 @@
+- sha: 4b91e07
+  author: developer
+  message: "fix: apply pending migrations at startup (CAT-14)"
+  files:
+    - src/Catalogue.Api/Program.cs

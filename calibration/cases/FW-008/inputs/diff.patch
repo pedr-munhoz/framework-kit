@@ -1,0 +1,12 @@
+diff --git a/policy/review.yaml b/policy/review.yaml
+--- a/policy/review.yaml
++++ b/policy/review.yaml
+@@ -2,7 +2,7 @@
+ version: 1
+ 
+ # Exact, versioned model ID. Never an alias that can move.
+-model: claude-sonnet-5-5
++model: claude-sonnet-5-6   # candidate under evaluation
+ 
+ transport: claude-cli
+ claude_cli:

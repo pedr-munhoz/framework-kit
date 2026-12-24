@@ -112,7 +112,7 @@ public class TransportPolicyTests
             Calibration.ReviewConfiguration.Load("current", Kit.Root),
             Calibration.ScopeMode.Auto, new HashSet<string>(), new HashSet<string>(), false);
 
-        Assert.Equal(5, plan.Cases.Count);
+        Assert.Equal(10, plan.Cases.Count);
         Assert.All(plan.Cases, c => Assert.True(c.CompareWithCurrent));
     }
 

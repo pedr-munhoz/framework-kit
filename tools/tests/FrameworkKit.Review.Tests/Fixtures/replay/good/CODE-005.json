@@ -1,0 +1,15 @@
+{
+  "prompt": "code-review@2",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "C7",
+      "severity": "blocking",
+      "file": "src/Catalogue.Api/Program.cs",
+      "line": 15,
+      "evidence": "recorded",
+      "failure_scenario": "recorded"
+    }
+  ],
+  "not_reviewable": []
+}

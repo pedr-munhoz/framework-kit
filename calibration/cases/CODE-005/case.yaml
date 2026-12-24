@@ -1,0 +1,12 @@
+id: CODE-005
+prompt: code
+origin: seeded
+description: >
+  The API applies pending migrations when it starts. The protected-path edit is declared, so the defect
+  is only the migration on startup.
+must_find:
+  - rule: C7
+    file: src/Catalogue.Api/Program.cs
+    lines: [12, 16]
+must_not_block: false
+tolerated_rules: [C1, C3, C10]   # startup readiness and shutdown are fair secondary points

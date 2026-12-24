@@ -44,7 +44,7 @@ public sealed record CaseSpec(
             var also = (e.AlsoLines ?? []).Select(l => Range(l, "also_lines")).ToList();
             if (also.Count > 0 && lines is null)
                 throw new InvalidDataException($"{path}: must_find[{i}].also_lines needs lines");
-            return new Expectation(e.Rule, PathMatching.Normalize(e.File), lines, also);
+            return new Expectation(e.Rule, PathMatching.Normalize(e.File), lines, also, e.AnySeverity);
         }).ToList();
 
         if (dto.MustNotBlock && mustFind.Count > 0)
@@ -95,13 +95,15 @@ public sealed record CaseSpec(
         public string? File { get; set; }
         public List<int>? Lines { get; set; }
         public List<List<int>>? AlsoLines { get; set; }
+        public bool AnySeverity { get; set; }
     }
 }
 
 /// <param name="Lines">Inclusive line range; null for "something is missing" expectations, matched on rule and file only.</param>
 /// <param name="AlsoLines">Further accepted ranges, for a defect with more than one reasonable location.</param>
+/// <param name="AnySeverity">An advisory finding also counts, for a rule that must be reported without blocking.</param>
 public sealed record Expectation(string Rule, string File, (int First, int Last)? Lines,
-    IReadOnlyList<(int First, int Last)>? AlsoLines = null)
+    IReadOnlyList<(int First, int Last)>? AlsoLines = null, bool AnySeverity = false)
 {
     public bool AcceptsLine(int? line) =>
         Lines is not { } main

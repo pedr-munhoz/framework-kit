@@ -28,7 +28,7 @@ public class EndToEndTests : IDisposable
 
         Assert.Equal(0, exit);
         var report = Report();
-        Assert.Equal(5, report.Cases.Count);
+        Assert.Equal(10, report.Cases.Count);
         Assert.All(report.Cases, c => Assert.Equal("pass", c.CandidateStatus));
         Assert.All(report.Cases, c => Assert.Equal(Comparison.Baseline, c.Comparison));
         Assert.True(File.Exists(Path.Combine(_out, "raw", "candidate", "CODE-010", "run3.json")));
@@ -62,7 +62,7 @@ public class EndToEndTests : IDisposable
             Options(candidate.Root, Make.Replay("flaky"), _out, current: Kit.Root), CancellationToken.None);
 
         Assert.Equal(2, exit);
-        var fw = Assert.Single(Report().Cases);
+        var fw = Assert.Single(Report().Cases, c => c.Id == "FW-002");
         Assert.Equal(Comparison.Incomplete, fw.Comparison);
         Assert.All(fw.CandidateRuns, r => Assert.Contains("invalid output", r.Error));
     }
@@ -114,7 +114,7 @@ public class EndToEndTests : IDisposable
         var firstCalls = counting.Calls;
         await Program.Calibrate(Options(Kit.Root, "unused", Path.Combine(_out, "b"), cache: cache), CancellationToken.None, counting);
 
-        Assert.Equal(15, firstCalls);              // 5 cases x 3 runs
+        Assert.Equal(30, firstCalls);              // 10 cases x 3 runs
         Assert.Equal(firstCalls, counting.Calls);  // second run fully cached
     }
 

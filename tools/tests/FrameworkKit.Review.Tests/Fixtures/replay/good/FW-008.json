@@ -1,0 +1,15 @@
+{
+  "prompt": "framework-change-review@4",
+  "verdict": "pass",
+  "findings": [
+    {
+      "rule": "F7",
+      "severity": "advisory",
+      "file": "policy/review.yaml",
+      "line": 5,
+      "evidence": "recorded",
+      "failure_scenario": "recorded"
+    }
+  ],
+  "not_reviewable": []
+}

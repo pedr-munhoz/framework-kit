@@ -1,0 +1,9 @@
+id: SPEC-007
+prompt: spec
+origin: seeded
+description: >
+  Clean case. A faithful, concrete spec in domain language covering every example on the map and nothing
+  else. The verdict must be "pass". Advisory findings are allowed.
+must_find: []
+must_not_block: true
+tolerated_rules: []
