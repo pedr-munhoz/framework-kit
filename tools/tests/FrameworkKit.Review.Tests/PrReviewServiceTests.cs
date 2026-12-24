@@ -128,6 +128,46 @@ public class PrReviewServiceTests : IDisposable
         Assert.Contains("Overridden", _gh.StickyComments[7]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Another_run_on_the_same_head_keeps_the_blocking_finding(bool secondRunUnavailable)
+    {
+        var head = CodeAndSpecChange();
+        _gh.AddPr(7, _repo.BaseSha, head);
+        var clean = false;
+        var model = new ScriptedModel(r => !clean && ScriptedModel.PromptOf(r) == "code"
+            ? ScriptedModel.Response("code-review@2", ("C1", "blocking", "src/Catalogue/Books/AddBook.cs", 2, "AddBook(PublicationYearRule rule)"))
+            : ScriptedModel.Clean(r));
+        var first = await Service(model).ReviewPullRequestAsync(7, null, CancellationToken.None);
+
+        clean = true;
+        model.Unavailable = secondRunUnavailable;
+        var second = await Service(model).ReviewPullRequestAsync(7, null, CancellationToken.None);
+
+        Assert.Equal(Assert.Single(first.Decision.Unresolved).Finding.Fingerprint, Assert.Single(second.Decision.Unresolved).Finding.Fingerprint);
+        Assert.False(second.Decision.Passes);
+    }
+
+    [Fact]
+    public async Task A_new_head_starts_from_its_own_findings()
+    {
+        var head = CodeAndSpecChange();
+        _gh.AddPr(7, _repo.BaseSha, head);
+        var clean = false;
+        var model = new ScriptedModel(r => !clean && ScriptedModel.PromptOf(r) == "code"
+            ? ScriptedModel.Response("code-review@2", ("C1", "blocking", "src/Catalogue/Books/AddBook.cs", 2, "AddBook(PublicationYearRule rule)"))
+            : ScriptedModel.Clean(r));
+        await Service(model).ReviewPullRequestAsync(7, null, CancellationToken.None);
+
+        clean = true;
+        _repo.Write("src/Catalogue/Books/Fix.cs", "class Fix {}\n");
+        _gh.AddPr(7, _repo.BaseSha, _repo.Commit("fix: it", "dev"));
+        var second = await Service(model).ReviewPullRequestAsync(7, null, CancellationToken.None);
+
+        Assert.Equal(GateState.Passed, second.Decision.State);
+    }
+
     [Fact]
     public async Task An_override_by_someone_else_does_not_count()
     {

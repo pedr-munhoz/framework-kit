@@ -48,7 +48,8 @@ public static class GateEvaluator
         var applied = new List<AppliedOverride>();
         var usedFingerprints = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var review in record.Reviews.Where(r => r.Status == ReviewStatus.Ok))
+        // An errored review holds only findings carried over from an earlier run on this head; they still count.
+        foreach (var review in record.Reviews)
         {
             foreach (var f in review.Findings.Where(f => f.Severity == Severity.Blocking))
             {
