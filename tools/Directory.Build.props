@@ -11,6 +11,6 @@
     <!-- A new advisory must not stop every project's reviews. The kit's own CI builds with KitAudit=true. -->
     <WarningsNotAsErrors Condition="'$(KitAudit)' != 'true'">$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <!-- Bump with each release tag. -->
-    <Version>0.2.6</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 </Project>

@@ -101,7 +101,7 @@
       "FrameworkKit.Tool": {
         "type": "Project",
         "dependencies": {
-          "FrameworkKit.Review": "[0.2.6, )"
+          "FrameworkKit.Review": "[0.3.0, )"
         }
       }
     }
