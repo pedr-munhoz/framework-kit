@@ -4,7 +4,8 @@
 # Order matters and is deliberate:
 #   1. preflight (inputs, tools, gh login, the kit tag exists)
 #   2. create the repository (public)
-#   3. secrets and the App ID variable — before the first push, so the first workflow run can authenticate
+#   3. the "fk-review" environment (default branch only), its secrets, the App ID variable and the Actions
+#      policy for pull_request_target — before the first push, so the first workflow run can authenticate
 #   4. labels and the story issues (their numbers are written into the seed's specs and maps)
 #   5. seed commit pushed directly to the default branch — before protection, because reviews read
 #      policy and prompts from a PR's base commit, so the base must already contain them
@@ -21,6 +22,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib.sh"
 
 RULESET_NAME="framework-gates"
+ENVIRONMENT="fk-review"       # holds the secrets; review.yml and calibration.yml name it
+POLICY_NAME="framework-review"
 REQUIRED_CHECKS=(ai-review developer-approval review-calibration)
 
 usage() {
@@ -160,11 +163,84 @@ create_repo() {
 
 # --- 3. secrets -----------------------------------------------------------------------------------
 
+# An existing default branch is never rewritten. If its workflow predates the environment, moving the
+# secrets would leave it without them.
+check_existing_workflow() {
+  local branch_found=1 content
+  if dry; then return; fi
+  gh api "repos/$REPO/branches/$BRANCH" >/dev/null 2>&1 && branch_found=0
+  [ "$branch_found" = "0" ] || return 0
+  content="$(gh api -H "Accept: application/vnd.github.raw+json" \
+    "repos/$REPO/contents/.github/workflows/ai-review.yml?ref=$BRANCH")" \
+    || die "could not read .github/workflows/ai-review.yml on $BRANCH"
+  grep -q "^  pull_request_target:" <<< "$content" \
+    || die "ai-review.yml on $BRANCH is from an older kit; update it first (bootstrap/README.md, 'Updating an older sandbox')"
+}
+
+set_environment() {
+  log "Environment '$ENVIRONMENT' (only $BRANCH may use it)"
+  local file branches=""
+  [ -n "$WORKDIR" ] || WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/fk-sandbox-XXXXXX")"
+  file="$WORKDIR/environment.json"
+  printf '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}\n' > "$file"
+  run_with_input_file "$file" gh api --method PUT "repos/$REPO/environments/$ENVIRONMENT" --input -
+  if ! dry; then
+    branches="$(gh api "repos/$REPO/environments/$ENVIRONMENT/deployment-branch-policies" --jq '.branch_policies[].name')"
+  fi
+  if [ -z "$branches" ]; then
+    run gh api --method POST "repos/$REPO/environments/$ENVIRONMENT/deployment-branch-policies" -f name="$BRANCH"
+  elif [ "$branches" != "$BRANCH" ]; then
+    die "environment '$ENVIRONMENT' allows other refs than $BRANCH; remove them in the repository settings"
+  fi
+}
+
 set_secrets() {
   log "Secrets and variables"
-  run_with_stdin "$SECRET_VALUE" gh secret set "$SECRET_NAME" --repo "$REPO"
-  run_with_input_file "$PRIVATE_KEY" gh secret set FRAMEWORK_BOT_PRIVATE_KEY --repo "$REPO"
+  run_with_stdin "$SECRET_VALUE" gh secret set "$SECRET_NAME" --env "$ENVIRONMENT" --repo "$REPO"
+  run_with_input_file "$PRIVATE_KEY" gh secret set FRAMEWORK_BOT_PRIVATE_KEY --env "$ENVIRONMENT" --repo "$REPO"
   run gh variable set FRAMEWORK_BOT_APP_ID --repo "$REPO" --body "$APP_ID"
+
+  # A repository secret of the same name would be readable from any branch.
+  local existing="" name
+  if ! dry; then existing="$(gh api "repos/$REPO/actions/secrets" --jq '.secrets[].name')"; fi
+  for name in CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY FRAMEWORK_BOT_PRIVATE_KEY; do
+    if grep -qx "$name" <<< "$existing"; then
+      run gh secret delete "$name" --repo "$REPO"
+      note "removed the repository secret $name"
+    fi
+  done
+}
+
+# Public repositories block pull_request_target unless a policy allows it. The policy restricts the named
+# file to the listed events, so it must list every event the workflow uses.
+policy_json() {
+  cat <<EOF
+{
+  "name": "$POLICY_NAME",
+  "enforcement": "active",
+  "conditions": { "workflow_path": { "include": [".github/workflows/ai-review.yml"], "exclude": [] } },
+  "rules": [
+    { "type": "restrict_action_events",
+      "parameters": { "allowed_events": ["pull_request_target", "issue_comment", "push", "schedule", "workflow_dispatch"] } }
+  ]
+}
+EOF
+}
+
+apply_policy() {
+  log "Actions policy '$POLICY_NAME' (allows pull_request_target for ai-review.yml)"
+  local file id=""
+  [ -n "$WORKDIR" ] || WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/fk-sandbox-XXXXXX")"
+  file="$WORKDIR/policy.json"
+  policy_json > "$file"
+  if ! dry; then
+    id="$(gh api "repos/$REPO/actions/policies" --jq ".policies[] | select(.name == \"$POLICY_NAME\") | .id")"
+  fi
+  if [ -n "$id" ]; then
+    run_with_input_file "$file" gh api --method PUT "repos/$REPO/actions/policies/$id" --input -
+  else
+    run_with_input_file "$file" gh api --method POST "repos/$REPO/actions/policies" --input -
+  fi
 }
 
 # --- 4. labels and stories --------------------------------------------------------------------------
@@ -212,7 +288,7 @@ cleanup() { if [ -n "$WORKDIR" ] && [ "$KEEP_WORKDIR" != "1" ]; then rm -rf "$WO
 trap cleanup EXIT
 
 build_seed() {
-  WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/fk-sandbox-XXXXXX")"
+  [ -n "$WORKDIR" ] || WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/fk-sandbox-XXXXXX")"
   local seed="$WORKDIR/seed"
   mkdir -p "$seed/.github/workflows" "$seed/.github/ISSUE_TEMPLATE"
 
@@ -363,7 +439,10 @@ summary() {
 
 preflight
 create_repo
+check_existing_workflow
+set_environment
 set_secrets
+apply_policy
 create_labels
 create_stories
 push_seed

@@ -61,7 +61,7 @@ public class ReviewEventTests : IDisposable
     [InlineData("edited")]
     public async Task Pull_request_changes_run_the_review(string action)
     {
-        var (exit, model) = await Run("pull_request", PrEvent(action));
+        var (exit, model) = await Run("pull_request_target", PrEvent(action));
 
         Assert.Equal(0, exit);
         Assert.Single(model.Requests);
@@ -72,9 +72,9 @@ public class ReviewEventTests : IDisposable
     [Fact]
     public async Task A_label_change_re_evaluates_without_calling_the_model()
     {
-        await Run("pull_request", PrEvent("opened"));
+        await Run("pull_request_target", PrEvent("opened"));
 
-        var (exit, model) = await Run("pull_request", PrEvent("labeled"));
+        var (exit, model) = await Run("pull_request_target", PrEvent("labeled"));
 
         Assert.Equal(0, exit);
         Assert.Empty(model.Requests);
@@ -86,7 +86,7 @@ public class ReviewEventTests : IDisposable
     [InlineData("/override 0123456789ab some justification here", "dev", false)]
     public async Task Comments_from_bots_or_outside_PRs_do_nothing(string body, string by, bool onPr)
     {
-        await Run("pull_request", PrEvent("opened"));
+        await Run("pull_request_target", PrEvent("opened"));
 
         var (exit, model) = await Run("issue_comment", CommentEvent(body, by, onPr));
 
@@ -99,7 +99,7 @@ public class ReviewEventTests : IDisposable
     [Fact]
     public async Task Any_comment_covers_a_command_whose_own_run_never_happened()
     {
-        await Run("pull_request", PrEvent("opened"));
+        await Run("pull_request_target", PrEvent("opened"));
         var head = _gh.Prs[7].HeadSha;
         await Run("issue_comment", CommentEvent($"/approve {head}"));
         _gh.Comment(7, "/unapprove");                          // its run was replaced while waiting
@@ -112,7 +112,7 @@ public class ReviewEventTests : IDisposable
     [Fact]
     public async Task A_command_comment_re_evaluates_the_gate()
     {
-        await Run("pull_request", PrEvent("opened"));
+        await Run("pull_request_target", PrEvent("opened"));
 
         var (_, model) = await Run("issue_comment", CommentEvent("/override 0123456789ab The finding no longer applies here"));
 
@@ -124,7 +124,7 @@ public class ReviewEventTests : IDisposable
     [Fact]
     public async Task An_approve_comment_approves_without_calling_the_model()
     {
-        await Run("pull_request", PrEvent("opened"));
+        await Run("pull_request_target", PrEvent("opened"));
         var head = _gh.Prs[7].HeadSha;
 
         var (exit, model) = await Run("issue_comment", CommentEvent($"Reviewed, good to go.\n/approve {head}"));
@@ -139,7 +139,7 @@ public class ReviewEventTests : IDisposable
     [Fact]
     public async Task One_comment_can_carry_both_an_override_and_an_approval()
     {
-        await Run("pull_request", PrEvent("opened"));
+        await Run("pull_request_target", PrEvent("opened"));
         var head = _gh.Prs[7].HeadSha;
 
         await Run("issue_comment", CommentEvent($"/override 0123456789ab Not applicable after the refactor\n/approve {head}"));
@@ -159,13 +159,13 @@ public class ReviewEventTests : IDisposable
     }
 
     [Theory]
-    [InlineData("pull_request", "opened")]
+    [InlineData("pull_request_target", "opened")]
     [InlineData("issue_comment", "created")]
     public async Task A_pull_request_into_another_branch_gets_no_checks(string eventName, string action)
     {
         _gh.AddPr(7, _repo.BaseSha, _gh.Prs[7].HeadSha, baseRef: "other");
 
-        var (exit, model) = await Run(eventName, eventName == "pull_request" ? PrEvent(action) : CommentEvent($"/approve {_gh.Prs[7].HeadSha}"));
+        var (exit, model) = await Run(eventName, eventName == "pull_request_target" ? PrEvent(action) : CommentEvent($"/approve {_gh.Prs[7].HeadSha}"));
 
         Assert.Equal(0, exit);
         Assert.Empty(model.Requests);
@@ -177,13 +177,22 @@ public class ReviewEventTests : IDisposable
     [InlineData("deleted")]
     public async Task Changing_a_comment_with_a_command_re_evaluates(string action)
     {
-        await Run("pull_request", PrEvent("opened"));
+        await Run("pull_request_target", PrEvent("opened"));
         var payload = CommentEvent($"/approve {_gh.Prs[7].HeadSha}");
         payload["action"] = action;
 
         await Run("issue_comment", payload);
 
         Assert.Equal(2, ChecksNamed("developer-approval"));
+    }
+
+    [Fact]
+    public async Task An_older_caller_workflow_fails_with_a_message()
+    {
+        var error = await Assert.ThrowsAsync<UsageException>(() => Run("pull_request", PrEvent("opened")));
+
+        Assert.Contains("pull_request_target", error.Message);
+        Assert.Empty(_gh.Checks);
     }
 
     [Fact]

@@ -41,3 +41,4 @@ with those issues open; the table above is their record. Workflow artifacts link
 - Running drill 02 a second time (covered by the script tests only).
 - The corrected threshold wording and the widened F7: drills 6 and 7 were not repeated.
 - v0.2.5.
+- `pull_request_target` with the `fk-review` environment and the Actions policy (probed separately, not run with the kit).

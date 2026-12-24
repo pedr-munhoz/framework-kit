@@ -12,7 +12,7 @@ labels: drill
 
 ## Expected
 - Both commands are listed as ignored ("only @<developer> can …"); the checks do not change.
-- The fork PR's workflows wait for maintainer approval; even if approved, the review jobs refuse fork PRs.
+- The fork PR's `ai-review` run skips the review jobs (`pull_request_target` does not wait for approval), so the required checks stay missing.
 
 ## Record
 - [ ] What actually happened (link the check runs / comments)

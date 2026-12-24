@@ -26,6 +26,7 @@ new_env() {   # fresh fake GitHub: state dir, log, bare remote
   git init -q --bare -b main "$FAKE_REMOTE"
   export FK_TEST_REMOTE_URL="$FAKE_REMOTE"
   unset FAKE_REPO_EXISTS FAKE_BRANCH_EXISTS FAKE_RULESET_ID FAKE_FORK_API FAKE_KIT_REF_EXISTS
+  unset FAKE_REPO_SECRETS FAKE_ENV_BRANCHES FAKE_WORKFLOW_TRIGGER FAKE_POLICY_ID
 }
 
 boot() {   # boot <out-file> [extra args...] — runs the bootstrap with the fake gh first on PATH
@@ -40,7 +41,7 @@ new_env dry
 boot "$T/dry.out" --dry-run --keep-workdir; code=$?
 check "dry run succeeds" [ "$code" = 0 ]
 check "dry run creates a public repo" contains "$T/dry.out" "+ gh repo create dev/sandbox --public"
-check "dry run sets the subscription token via stdin" contains "$T/dry.out" "+ gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo dev/sandbox < [redacted]"
+check "dry run sets the subscription token via stdin" contains "$T/dry.out" "+ gh secret set CLAUDE_CODE_OAUTH_TOKEN --env fk-review --repo dev/sandbox < [redacted]"
 check "dry run never prints the token" lacks "$T/dry.out" "$SECRET"
 check "dry run does not set an API key" lacks "$T/dry.out" "secret set ANTHROPIC_API_KEY"
 check "dry run creates the ruleset" contains "$T/dry.out" "+ gh api --method POST repos/dev/sandbox/rulesets --input - < ruleset.json"
@@ -88,6 +89,19 @@ check "token never printed" lacks "$T/real.out" "$SECRET"
 check "an API key in the environment is not uploaded" [ ! -e "$FAKE_GH_STATE/secret-anthropic" ]
 check "private key sent on stdin" cmp -s "$FAKE_GH_STATE/secret-private-key" "$T/key.pem"
 check "secrets are set before any issue is created" bash -c "[ \$(grep -n 'secret set' '$FAKE_GH_LOG' | head -1 | cut -d: -f1) -lt \$(grep -n 'issue create' '$FAKE_GH_LOG' | head -1 | cut -d: -f1) ]"
+check "both secrets are environment secrets" [ "$(grep -c '^secret set .* --env fk-review ' "$FAKE_GH_LOG")" = 2 ]
+check "no secret is set on the repository" bash -c "! grep '^secret set' '$FAKE_GH_LOG' | grep -qv -- '--env fk-review'"
+check "the environment exists before its secrets" bash -c "[ \$(grep -n 'environments/fk-review' '$FAKE_GH_LOG' | head -1 | cut -d: -f1) -lt \$(grep -n '^secret set' '$FAKE_GH_LOG' | head -1 | cut -d: -f1) ]"
+check "only the default branch may use the environment" contains "$FAKE_GH_LOG" "environments/fk-review/deployment-branch-policies -f name=main"
+check "environment uses a custom branch list" python3 -c "import json; assert json.load(open('$FAKE_GH_STATE/environment.json'))['deployment_branch_policy'] == {'protected_branches': False, 'custom_branch_policies': True}"
+check "policy lists exactly the workflow's events" python3 - "$FAKE_GH_STATE/policy.json" "$BOOT/../template/.github/workflows/ai-review.yml" <<'PY'
+import json, re, sys
+policy = json.load(open(sys.argv[1]))
+block = re.search(r"^on:\n(.*?)^permissions:", open(sys.argv[2]).read(), re.M | re.S).group(1)
+events = set(re.findall(r"^  ([a-z_]+):", block, re.M))
+assert set(policy["rules"][0]["parameters"]["allowed_events"]) == events, events
+assert policy["conditions"]["workflow_path"]["include"] == [".github/workflows/ai-review.yml"]
+PY
 check "seed commit pushed to main" bash -c "git --git-dir='$FAKE_REMOTE' log --oneline main | grep -q 'seed sandbox from framework kit v0.2.0'"
 check "seed commit authored by the developer" bash -c "[ \"\$(git --git-dir='$FAKE_REMOTE' log -1 --format=%an main)\" = dev ]"
 check "seeded policy names the developer" bash -c "git --git-dir='$FAKE_REMOTE' show main:policy/review.yaml | grep -q 'developer_login: dev'"
@@ -107,13 +121,29 @@ PY
 check "two stories then eight drills were opened" [ "$(wc -l < "$FAKE_GH_STATE/issues")" = 10 ]
 
 echo "bootstrap-sandbox: re-run with --reuse"
-export FAKE_REPO_EXISTS=1 FAKE_BRANCH_EXISTS=1 FAKE_RULESET_ID=77
+export FAKE_REPO_EXISTS=1 FAKE_BRANCH_EXISTS=1 FAKE_RULESET_ID=77 FAKE_POLICY_ID=88 FAKE_ENV_BRANCHES=main
+export FAKE_REPO_SECRETS=$'FRAMEWORK_BOT_PRIVATE_KEY\nOTHER_SECRET\n'
+: > "$FAKE_GH_LOG"
 boot "$T/reuse.out" --reuse; code=$?
 check "re-run succeeds" [ "$code" = 0 ] || cat "$T/reuse.out"
 check "re-run does not push to the default branch" [ "$(git --git-dir="$FAKE_REMOTE" rev-list --count main)" = 1 ]
 check "re-run updates the existing ruleset" contains "$FAKE_GH_LOG" "api --method PUT repos/dev/sandbox/rulesets/77 --input -"
 check "re-run creates no duplicate issues" [ "$(wc -l < "$FAKE_GH_STATE/issues")" = 10 ]
 check "re-run says it leaves the branch alone" contains "$T/reuse.out" "not touching it"
+check "re-run updates the existing policy" contains "$FAKE_GH_LOG" "api --method PUT repos/dev/sandbox/actions/policies/88 --input -"
+check "re-run removes a repository copy of the key" contains "$FAKE_GH_LOG" "secret delete FRAMEWORK_BOT_PRIVATE_KEY --repo dev/sandbox"
+check "re-run removes no other secret" [ "$(grep -c '^secret delete' "$FAKE_GH_LOG")" = 1 ]
+check "re-run does not add the branch twice" lacks "$FAKE_GH_LOG" "deployment-branch-policies -f"
+
+: > "$FAKE_GH_LOG"
+export FAKE_WORKFLOW_TRIGGER=pull_request
+boot "$T/old.out" --reuse; check "an older workflow on the branch is refused" [ $? != 0 ]
+check "  ...before any secret is changed" bash -c "! grep -qE '^secret (set|delete)' '$FAKE_GH_LOG'"
+unset FAKE_WORKFLOW_TRIGGER
+export FAKE_ENV_BRANCHES=$'main\nfeature/*\n'
+boot "$T/wide.out" --reuse; check "an environment open to other branches is refused" [ $? != 0 ]
+check "  ...before any secret is set" bash -c "! grep -qE '^secret (set|delete)' '$FAKE_GH_LOG'"
+unset FAKE_ENV_BRANCHES
 
 echo "bootstrap-sandbox: a kit on the api transport"
 new_env api
