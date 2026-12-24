@@ -30,9 +30,12 @@ public sealed class GitHubRestClient : IGitHubApi
 {
     private readonly HttpClient _http;
     private readonly string _repo;
+    private readonly long _appId;
 
-    public GitHubRestClient(HttpClient http, string repository, string token)
+    /// <param name="appId">The framework-bot App. Only check runs written by it are read back.</param>
+    public GitHubRestClient(HttpClient http, string repository, string token, long appId)
     {
+        _appId = appId;
         _http = http;
         _repo = repository;
         _http.BaseAddress ??= new Uri("https://api.github.com/");
@@ -46,8 +49,10 @@ public sealed class GitHubRestClient : IGitHubApi
     {
         var token = Environment.GetEnvironmentVariable("GH_TOKEN") ?? Environment.GetEnvironmentVariable("GITHUB_TOKEN");
         if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("GH_TOKEN is not set");
+        if (!long.TryParse(Environment.GetEnvironmentVariable("FRAMEWORK_BOT_APP_ID"), out var appId))
+            throw new InvalidOperationException("FRAMEWORK_BOT_APP_ID is not set");
         var api = Environment.GetEnvironmentVariable("GITHUB_API_URL") ?? "https://api.github.com";
-        return new GitHubRestClient(new HttpClient { BaseAddress = new Uri(api.TrimEnd('/') + "/") }, repository, token);
+        return new GitHubRestClient(new HttpClient { BaseAddress = new Uri(api.TrimEnd('/') + "/") }, repository, token, appId);
     }
 
     public async Task<PullRequestInfo> GetPullRequestAsync(int number, CancellationToken ct)
@@ -103,10 +108,11 @@ public sealed class GitHubRestClient : IGitHubApi
 
     public async Task<CheckRunInfo?> GetLatestCheckRunAsync(string headSha, string name, CancellationToken ct)
     {
-        var list = await GetJson($"repos/{_repo}/commits/{headSha}/check-runs?check_name={Uri.EscapeDataString(name)}&filter=latest&per_page=1", ct);
+        var list = await GetJson($"repos/{_repo}/commits/{headSha}/check-runs?check_name={Uri.EscapeDataString(name)}&app_id={_appId}&filter=latest&per_page=1", ct);
         if (list["check_runs"] is not JsonArray { Count: > 0 } runs) return null;
         var id = runs[0]!["id"]!.GetValue<long>();
         var run = await GetJson($"repos/{_repo}/check-runs/{id}", ct);
+        if (run["app"]?["id"]?.GetValue<long>() != _appId) return null;
         return new CheckRunInfo(
             id,
             run["head_sha"]!.GetValue<string>(),
