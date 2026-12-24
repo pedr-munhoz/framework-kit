@@ -24,9 +24,10 @@ public sealed record GateOutcome(GateDecision Decision, ReviewRecord Record, str
 }
 
 /// <summary>
-/// The PR review job. Policy and prompts are read from the PR's BASE commit, never from its head: a PR
-/// cannot weaken the review it is being reviewed by. (A PR that changes them gets the framework-change
-/// review and calibration instead.)
+/// The PR review job. Required checks are written only for pull requests into the default branch, with
+/// policy and prompts read from that branch's tip, never from the PR's head: a PR cannot weaken the review
+/// it is being reviewed by. (A PR that changes them gets the framework-change review and calibration
+/// instead.)
 /// </summary>
 public sealed class PrReviewService(
     IGitHubApi github,
@@ -40,17 +41,25 @@ public sealed class PrReviewService(
 {
     private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
 
+    /// <summary>Whether this PR is one the gates apply to: its base is the default branch.</summary>
+    public async Task<bool> TargetsDefaultBranchAsync(int number, CancellationToken ct) =>
+        TargetsDefaultBranch(await github.GetPullRequestAsync(number, ct));
+
     /// <summary>Runs the reviews for the PR's current head and publishes the gate.</summary>
     public async Task<GateOutcome> ReviewPullRequestAsync(int number, string? calibrationReport, CancellationToken ct)
     {
         var pr = await github.GetPullRequestAsync(number, ct);
         EnsureSameRepository(pr);
 
-        var (policy, prompts) = LoadBaseConfiguration(pr.BaseSha);
+        var (policy, prompts) = await LoadGateConfigurationAsync(pr, ct);
         var story = PrContext.StoryNumber(pr.Body) is { } s ? await github.GetIssueAsync(s, ct) : null;
         var context = new PrContext(pr.Number, pr.Title, pr.Body, pr.Labels, pr.AuthorLogin, pr.BaseSha, pr.HeadSha, story);
 
         var previous = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct))?.Text);
+        // An earlier success must not stand while a new review runs. The record stays on the check meanwhile.
+        if (publish)
+            await github.CreateCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, CheckConclusion.InProgress, "AI review in progress",
+                "The review is running.", previous?.ToCheckText() ?? "", ct);
         var record = await RunReviewsAsync(context, policy, prompts, previous, calibrationReport, $"pr{number}", ct);
 
         return await DecideAndPublishAsync(pr, record, policy, ct);
@@ -61,11 +70,11 @@ public sealed class PrReviewService(
     {
         var pr = await github.GetPullRequestAsync(number, ct);
         EnsureSameRepository(pr);
-        var (policy, _) = LoadBaseConfiguration(pr.BaseSha);
+        var (policy, _) = await LoadGateConfigurationAsync(pr, ct);
 
         var check = await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct);
         var record = ReviewRecord.FromCheckText(check?.Text);
-        if (record is null || record.HeadSha != pr.HeadSha) return null; // the review for this head has not run yet
+        if (record is null || record.HeadSha != pr.HeadSha || check!.Conclusion is null) return null; // the review for this head has not finished
 
         return await DecideAndPublishAsync(pr, record, policy, ct);
     }
@@ -78,7 +87,7 @@ public sealed class PrReviewService(
     {
         var pr = await github.GetPullRequestAsync(number, ct);
         EnsureSameRepository(pr);
-        var (policy, _) = LoadBaseConfiguration(pr.BaseSha);
+        var (policy, _) = await LoadGateConfigurationAsync(pr, ct);
 
         var decision = Approval.Evaluate(await github.ListIssueCommentsAsync(number, ct), pr.HeadSha, policy.Gate);
         if (publish)
@@ -97,8 +106,8 @@ public sealed class PrReviewService(
         foreach (var n in await github.ListOpenPullRequestsAsync(ct))
         {
             var pr = await github.GetPullRequestAsync(n, ct);
-            if (pr.HeadRepository != repository) continue;
-            var (policy, _) = LoadBaseConfiguration(pr.BaseSha);
+            if (pr.HeadRepository != repository || !TargetsDefaultBranch(pr)) continue;
+            var (policy, _) = await LoadGateConfigurationAsync(pr, ct);
             var record = ReviewRecord.FromCheckText((await github.GetLatestCheckRunAsync(pr.HeadSha, policy.Gate.CheckName, ct))?.Text);
             if (record is { AnyErrored: true } && record.HeadSha == pr.HeadSha)
                 results.Add((n, await ReviewPullRequestAsync(n, null, ct)));
@@ -250,6 +259,17 @@ public sealed class PrReviewService(
         {
             try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
         }
+    }
+
+    private static bool TargetsDefaultBranch(PullRequestInfo pr) =>
+        string.Equals(pr.BaseRef, pr.DefaultBranch, StringComparison.Ordinal);
+
+    private async Task<(ReviewPolicy Policy, IReadOnlyDictionary<string, PromptFile> Prompts)> LoadGateConfigurationAsync(
+        PullRequestInfo pr, CancellationToken ct)
+    {
+        if (!TargetsDefaultBranch(pr))
+            throw new PolicyException($"PR #{pr.Number} targets {pr.BaseRef}; the gates apply only to pull requests into {pr.DefaultBranch}");
+        return LoadBaseConfiguration(await github.GetBranchHeadAsync(pr.DefaultBranch, ct));
     }
 
     private void EnsureSameRepository(PullRequestInfo pr)

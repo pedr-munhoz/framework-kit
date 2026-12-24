@@ -16,7 +16,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
   issue_comment:
-    types: [created]
+    types: [created, edited, deleted]
   push:
     branches: [__DEFAULT_BRANCH__]
   schedule:

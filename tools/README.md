@@ -23,7 +23,7 @@ Check logic for the Solo Development Framework, in C#. This is gate code: a bug 
 
 ## Model transports
 
-`transport` in `policy/review.yaml` selects how the model is called. Reviews read it from the PR's base commit, like the rest of the policy.
+`transport` in `policy/review.yaml` selects how the model is called. Reviews read it from the default branch, like the rest of the policy.
 
 | | `claude-cli` | `api` (default when absent) |
 |---|---|---|
@@ -86,14 +86,14 @@ One entry point for every event of the review workflow; what to do per event is 
 Exit codes: 0 gate passes (or nothing to do), 1 blocked, 2 waiting on the service, 64 usage/configuration.
 
 Rules the job enforces:
-- **Policy and prompts come from the PR's base commit.** A PR cannot weaken the review it is reviewed by; a PR that changes them gets the framework-change review and calibration.
+- **Policy and prompts come from the tip of the default branch, and only pull requests into it get required checks.** A PR cannot weaken the review it is reviewed by; a PR that changes them gets the framework-change review and calibration.
 - **Line numbers:** changed files reach the reviewer with each line numbered; numbers copied into quoted evidence are removed before fingerprinting.
 - **Kit version bumps:** when a PR moves the pinned kit version, the framework review also gets `<kit_changes>`, the difference between the two versions in the workflows and harness, read from the kit checkout.
 - **Routing:** a file goes to every prompt whose `applies_to` matches its new or old path; unclaimed files go to the code review.
 - **The record lives in the check run** written by the framework-bot App. Users cannot edit it, so overrides are applied to findings nobody can quietly remove.
 - **Overrides:** `/override <12-hex fingerprint> <justification>` from `gate.developer_login` only, justification of at least `min_justification_chars`; G1 cannot be overridden; `not_reviewable` cannot be overridden. Fingerprint = rule + file + normalized quoted evidence (lines excluded); if the reviewer quotes differently later, the override stops applying and the gate asks again (fails closed).
 - **Outage:** a review that cannot reach a verdict leaves the check failing ("waiting"); the first outage time is kept across retries. After `deferral_threshold_hours`, the `ai-review-deferred` label plus a `/defer <justification>` comment posted after the outage began defer it. Findings from reviews that did run still block. The merge commit is re-reviewed later without overrides or deferral.
-- **Developer approval** (the second sign-off): a separate required check, `developer-approval`. Only `gate.developer_login` can approve, and the approval must name the commit: `/approve <sha prefix, 7–40 hex>`. A bare `/approve`, or one naming an earlier commit, does not count, so a push the developer has not seen (for example by the AI agent) never inherits an approval. `/unapprove` withdraws it; the latest valid command wins.
+- **Developer approval** (the second sign-off): a separate required check, `developer-approval`. Only `gate.developer_login` can approve, and the approval must name the commit: `/approve <full 40-character sha>` (the check prints the line to paste). A bare `/approve`, a prefix, an approval in an edited comment, or one naming an earlier commit, does not count, so a push the developer has not seen (for example by the AI agent) never inherits an approval. `/unapprove` withdraws it; the latest valid command wins.
 - **Broken kit on the default branch:** `/approve`, `/override` and `/defer` run the default branch's workflow. While the kit version pinned there does not build, comments do nothing. In the PR that repins the kit, close and reopen it: that runs the PR's own workflow, which reads the existing comments.
 - **Forks:** refused; the workflow never runs with secrets for fork PRs.
 

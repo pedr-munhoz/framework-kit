@@ -11,7 +11,8 @@
 #       post-merge reviews of deferred PRs that merged while the service was still down
 #
 # Guarantees:
-#   - Policy and prompts are read from the PR's BASE commit: a PR cannot weaken its own review.
+#   - Required checks are written only for pull requests into the default branch, with policy and prompts
+#     read from that branch: a PR cannot weaken its own review.
 #   - The repository checkout is data only. The only code executed is the kit's `fk`, built from the
 #     kit repository at the pinned tag.
 #   - The result is a check run written by the framework-bot GitHub App; nobody can edit its findings.

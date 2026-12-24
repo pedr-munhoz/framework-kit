@@ -169,6 +169,44 @@ public class PrReviewServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Policy_comes_from_the_tip_of_the_default_branch()
+    {
+        var head = CodeAndSpecChange();
+        _repo.Git("checkout", "-q", "main");
+        _repo.Edit("policy/review.yaml", "min_justification_chars: 15", "min_justification_chars: 40");
+        var tip = _repo.Commit("chore: stricter justifications", "dev");
+        _gh.AddPr(7, _repo.BaseSha, head);
+        _gh.Branches["main"] = tip;
+        await Service(new ScriptedModel(ScriptedModel.Clean)).ReviewPullRequestAsync(7, null, CancellationToken.None);
+
+        _gh.Comment(7, "/override 0123456789ab only twenty chars");
+        var d = await Service(new ScriptedModel(ScriptedModel.Clean)).ReevaluateAsync(7, CancellationToken.None);
+
+        Assert.Contains(d!.Decision.Notes, n => n.Contains("shorter than 40"));
+    }
+
+    [Fact]
+    public async Task A_running_review_replaces_an_earlier_success_until_it_finishes()
+    {
+        var head = CodeAndSpecChange();
+        _gh.AddPr(7, _repo.BaseSha, head);
+        await Service(new ScriptedModel(ScriptedModel.Clean)).ReviewPullRequestAsync(7, null, CancellationToken.None);
+
+        var during = new List<CheckConclusion>();
+        GateOutcome? reevaluated = null;
+        await Service(new ScriptedModel(r =>
+        {
+            during.Add(_gh.Checks.Last().Conclusion);
+            reevaluated = Service(new ScriptedModel(ScriptedModel.Clean)).ReevaluateAsync(7, CancellationToken.None).GetAwaiter().GetResult();
+            return ScriptedModel.Clean(r);
+        })).ReviewPullRequestAsync(7, null, CancellationToken.None);
+
+        Assert.All(during, c => Assert.Equal(CheckConclusion.InProgress, c));
+        Assert.Null(reevaluated);
+        Assert.Equal(CheckConclusion.Success, _gh.Checks.Last().Conclusion);
+    }
+
+    [Fact]
     public async Task An_override_by_someone_else_does_not_count()
     {
         var head = CodeAndSpecChange();

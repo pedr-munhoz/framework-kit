@@ -21,8 +21,8 @@ internal static class ReviewCommands
 
           pull_request opened/synchronize/reopened/edited/ready_for_review → publish the approval check, run the reviews
           pull_request labeled/unlabeled                                  → re-evaluate the gate (no model call)
-          issue_comment created with /override or /defer on a PR          → re-evaluate the gate (no model call)
-          issue_comment created with /approve <sha> or /unapprove          → re-evaluate the developer-approval check
+          issue_comment with /override or /defer on a PR                  → re-evaluate the gate (no model call)
+          issue_comment with /approve <sha> or /unapprove                  → re-evaluate the developer-approval check
           push to the default branch                                      → post-merge re-review if the PR was deferred
           schedule / workflow_dispatch                                    → retry reviews that could not reach a verdict
 
@@ -84,6 +84,11 @@ internal static class ReviewCommands
         var service = new PrReviewService(github, model, new GitRepository(o.Repo), o.Repository, clock, o.Out, o.Publish,
             o.KitRepository is null ? null : new KitSource(o.KitRepository, o.Kit is null ? null : new GitRepository(o.Kit)));
 
+        if (o.EventName is "pull_request" or "issue_comment"
+            && (payload["pull_request"]?["number"] ?? (payload["issue"]?["pull_request"] is null ? null : payload["issue"]?["number"])) is { } number
+            && !await service.TargetsDefaultBranchAsync(number.GetValue<int>(), ct))
+            return Nothing("the pull request does not target the default branch");
+
         switch (o.EventName)
         {
             case "pull_request" when action is "opened" or "synchronize" or "reopened" or "edited" or "ready_for_review":
@@ -100,12 +105,13 @@ internal static class ReviewCommands
                 return Report(await service.ReevaluateAsync(n, ct));
             }
 
-            case "issue_comment" when action == "created":
+            case "issue_comment" when action is "created" or "edited" or "deleted":
             {
                 if (payload["issue"]?["pull_request"] is null) return Nothing("comment is not on a pull request");
                 var author = payload["comment"]?["user"]?["login"]?.GetValue<string>() ?? "";
                 if (author.EndsWith("[bot]", StringComparison.Ordinal)) return Nothing("comment by a bot");
-                var body = payload["comment"]?["body"]?.GetValue<string>() ?? "";
+                // An edit can remove a command, so the earlier text counts for deciding whether to look again.
+                var body = (payload["comment"]?["body"]?.GetValue<string>() ?? "") + "\n" + (payload["changes"]?["body"]?["from"]?.GetValue<string>() ?? "");
                 var gateCommand = HasCommand(body);
                 var approvalCommand = Approval.HasCommand(body);
                 if (!gateCommand && !approvalCommand) return Nothing("comment has no /override, /defer, /approve or /unapprove command");

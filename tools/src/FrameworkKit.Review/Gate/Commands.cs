@@ -33,7 +33,11 @@ public static partial class Commands
                 var isDeveloper = !string.IsNullOrEmpty(gate.DeveloperLogin)
                                   && string.Equals(c.AuthorLogin, gate.DeveloperLogin, StringComparison.OrdinalIgnoreCase);
 
-                if (OverrideRegex().Match(line) is { Success: true } o)
+                if (c.Edited && (line.StartsWith("/override", StringComparison.Ordinal) || line.StartsWith("/defer", StringComparison.Ordinal)))
+                {
+                    rejected.Add($"command in an edited comment ignored: \"{Clip(line)}\" ({c.Url}); post a new comment");
+                }
+                else if (OverrideRegex().Match(line) is { Success: true } o)
                 {
                     var why = o.Groups["why"].Value.Trim();
                     if (!isDeveloper)

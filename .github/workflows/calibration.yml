@@ -57,7 +57,11 @@ permissions:
 
 jobs:
   calibrate:
-    if: inputs.mode != 'pr' || github.event.pull_request.head.repo.full_name == github.repository
+    # The required check is written only for pull requests into the default branch.
+    if: >-
+      inputs.mode != 'pr' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -70,6 +74,15 @@ jobs:
           app-id: ${{ inputs.framework-bot-app-id }}
           private-key: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
 
+      - name: Mark review-calibration as running
+        if: inputs.mode == 'pr'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" --method POST \
+            -f name=review-calibration -f head_sha="$HEAD_SHA" -f status=in_progress > /dev/null
+
       - name: Check out candidate (PR head, or default branch for drift)
         uses: actions/checkout@v5
         with:
@@ -77,12 +90,12 @@ jobs:
           ref: ${{ inputs.mode == 'pr' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - name: Check out current (PR base)
+      - name: Check out current (tip of the default branch)
         if: inputs.mode == 'pr'
         uses: actions/checkout@v5
         with:
           path: current
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Check out the framework kit tools at the pinned tag

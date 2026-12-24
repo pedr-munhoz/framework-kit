@@ -4,7 +4,7 @@ namespace FrameworkKit.Review.Pr;
 
 public sealed record IssueInfo(int Number, string Title, string Body);
 
-public sealed record IssueComment(long Id, string AuthorLogin, string Body, DateTimeOffset CreatedAt, string Url);
+public sealed record IssueComment(long Id, string AuthorLogin, string Body, DateTimeOffset CreatedAt, string Url, bool Edited = false);
 
 /// <summary>What the review needs to know about a pull request, independent of where it came from.</summary>
 public sealed partial record PrContext(
