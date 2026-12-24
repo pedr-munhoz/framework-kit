@@ -7,7 +7,8 @@ namespace FrameworkKit.Review.GitHub;
 
 public sealed record PullRequestInfo(
     int Number, string Title, string Body, IReadOnlyList<string> Labels, string AuthorLogin,
-    string BaseSha, string HeadSha, string HeadRepository, bool Open, string BaseRef, string DefaultBranch);
+    string BaseSha, string HeadSha, string HeadRepository, bool Open, string BaseRef, string DefaultBranch,
+    string? MergeCommitSha = null);
 
 public sealed record CheckRunInfo(long Id, string HeadSha, string? Conclusion, string? Text, DateTimeOffset? CompletedAt);
 
@@ -71,7 +72,8 @@ public sealed class GitHubRestClient : IGitHubApi
             pr["head"]?["repo"]?["full_name"]?.GetValue<string>() ?? "",
             pr["state"]?.GetValue<string>() == "open",
             pr["base"]!["ref"]!.GetValue<string>(),
-            pr["base"]!["repo"]!["default_branch"]!.GetValue<string>());
+            pr["base"]!["repo"]!["default_branch"]!.GetValue<string>(),
+            pr["merge_commit_sha"]?.GetValue<string>());
     }
 
     public async Task<string> GetBranchHeadAsync(string branch, CancellationToken ct) =>

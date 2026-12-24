@@ -86,8 +86,8 @@ internal static class ReviewCommands
 
         if (o.EventName is "pull_request" or "issue_comment"
             && (payload["pull_request"]?["number"] ?? (payload["issue"]?["pull_request"] is null ? null : payload["issue"]?["number"])) is { } number
-            && !await service.TargetsDefaultBranchAsync(number.GetValue<int>(), ct))
-            return Nothing("the pull request does not target the default branch");
+            && !await service.IsGatedAsync(number.GetValue<int>(), ct))
+            return Nothing("the pull request is closed or does not target the default branch");
 
         switch (o.EventName)
         {
