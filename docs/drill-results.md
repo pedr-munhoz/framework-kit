@@ -33,7 +33,7 @@ Run on 2026-12-24 on a new public repository, `framework-sandbox-3`, with the ki
 | Drill 7, review model change ([run](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/51645487357)) | Candidate `claude-opus-5-6` passed all 10 cases with no regression. F7 reported. 298,793 tokens in, 59,211 out |
 | Result cache (re-run of the drill 7 run) | All 60 calls came from the cache |
 | Push to the default branch | The run succeeded |
-| Hourly scheduled run | **Not observed.** No run by 18:00 GMT-3, although the repository was created at about 15:12 GMT-3 |
+| Hourly scheduled run | Ran and succeeded 4 times, at 20:04 GMT-3 on 2026-12-24 and 00:11, 07:43 and 14:49 on 2026-12-25 ([latest](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/51824505842)): 4 to 7.5 hours apart, not hourly. Each found no review waiting on the service |
 
 This covered `pull_request_target` with the `fk-review` environment and the Actions policy.
 
@@ -56,7 +56,8 @@ Found: the bot token step warns that its `app-id` input is deprecated (#45).
 
 ## Not yet exercised on a live repository
 
-- The hourly and weekly schedules on v0.3.0.
+- The weekly schedule on v0.3.0.
+- A scheduled run retrying a review that is waiting on the service.
 - The policy update on a bootstrap re-run.
 - Reusing calibration results after a description edit.
 - Running drill 02 a second time (covered by the script tests only).
