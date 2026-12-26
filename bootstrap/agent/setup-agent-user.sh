@@ -132,12 +132,15 @@ fi
 install_file 640 "$AGENT" "$FILES/managed-settings.json" "$POLICY"
 install_file 755 root "$FILES/refresh-agent-token" "$LIB/refresh-agent-token"
 install_file 755 root "$FILES/git-credential-ai-agent" "$LIB/git-credential-ai-agent"
+install_file 644 root "$FILES/gitignore" "$LIB/gitignore"
 install_file 755 root "$FILES/gh" "$LIB/bin/gh"
 install_file 644 root "$FILES/profile.sh" /etc/profile.d/framework-kit-agent.sh
 
 # The sandbox can only open folders that exist. Written as the agent: root must not follow links there.
-as_agent mkdir -p "/home/$AGENT/.nuget" "/home/$AGENT/.local/share/NuGet" "/home/$AGENT/.dotnet" "/home/$AGENT/.npm"
+as_agent mkdir -p "/home/$AGENT/.nuget" "/home/$AGENT/.local/share/NuGet" "/home/$AGENT/.dotnet" \
+  "/home/$AGENT/.templateengine" "/home/$AGENT/.npm"
 as_agent git config --global credential.helper "$LIB/git-credential-ai-agent"
+as_agent git config --global core.excludesFile "$LIB/gitignore"
 # The sandbox blocks writes to .git/config, so no command may need one.
 as_agent git config --global push.default current
 as_agent git config --global branch.autoSetupMerge false

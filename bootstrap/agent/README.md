@@ -57,6 +57,10 @@ It also sets the developer's home folder to mode 700.
   without the policy and note that they could not read it.
 - **Unix sockets are open inside the sandbox** because .NET builds use them. Any socket the agent can reach is one its
   Linux user may use anyway; this is why that user must never join the `docker` group.
+- **.NET builds in the agent's sessions carry no commit ID.** The sandbox hides `.gitmodules`, which .NET would need to
+  read, so the policy turns that lookup off. CI builds are unaffected. Git prints a harmless warning about the same file.
+- **The agent's git ignores the sandbox's placeholder files,** such as `.bashrc` and `.vscode` at the root of a
+  repository. To add a real one that is not tracked yet, it needs `git add -f`.
 - **The token has no Workflows permission.** You push changes under `.github/workflows/` yourself. To change that, give
   the App the permission and add `"workflows": "write"` in `/etc/framework-kit/agent.json`.
 - **To allow another host,** edit `allowedDomains` in `files/managed-settings.json`, then run the setup and the drill again.
