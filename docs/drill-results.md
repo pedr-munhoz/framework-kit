@@ -57,6 +57,9 @@ Found: the bot token step warns that its `app-id` input is deprecated (#45).
 ## Not yet exercised on a live repository
 
 - The weekly schedule on v0.3.0.
+- The bot token step with `client-id` (new in v0.3.1).
+- The rulesets as the v0.3.1 bootstrap creates them: `developer-merges`, and no rebase merges.
+- A full calibration with all 27 cases.
 - A scheduled run retrying a review that is waiting on the service.
 - The policy update on a bootstrap re-run.
 - Reusing calibration results after a description edit.
