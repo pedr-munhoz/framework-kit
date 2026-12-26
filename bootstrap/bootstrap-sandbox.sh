@@ -10,7 +10,8 @@
 #   5. seed commit pushed directly to the default branch — before protection, because reviews read
 #      policy and prompts from a PR's base commit, so the base must already contain them
 #   6. Actions settings (read-only default token; approval for fork PR workflows)
-#   7. the branch ruleset (required bot-written checks, no direct pushes, no required approving reviews)
+#   7. the branch rulesets (required bot-written checks, no direct pushes, no required approving reviews;
+#      only the developer may merge)
 #   8. drill tracking issues
 #
 # Re-running with --reuse is safe: it never rewrites the default branch once it exists (from then on,
@@ -22,6 +23,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib.sh"
 
 RULESET_NAME="framework-gates"
+MERGE_RULESET_NAME="developer-merges"
 ENVIRONMENT="fk-review"       # holds the secrets; review.yml and calibration.yml name it
 POLICY_NAME="framework-review"
 REQUIRED_CHECKS=(ai-review developer-approval review-calibration)
@@ -393,14 +395,25 @@ ruleset_json() {
 EOF
 }
 
-apply_ruleset() {
-  log "Ruleset '$RULESET_NAME' on the default branch"
-  local file id=""
-  [ -n "$WORKDIR" ] || WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/fk-sandbox-XXXXXX")"
-  file="$WORKDIR/ruleset.json"
-  ruleset_json > "$file"
+# A separate ruleset, because a bypass covers every rule of its ruleset: nobody may bypass the checks above.
+merge_ruleset_json() {   # merge_ruleset_json <developer's numeric account ID>
+  cat <<EOF
+{
+  "name": "$MERGE_RULESET_NAME",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [ { "actor_id": $1, "actor_type": "User", "bypass_mode": "pull_request" } ],
+  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+  "rules": [ { "type": "update" } ]
+}
+EOF
+}
+
+put_ruleset() {   # put_ruleset <name> <json file> — updates the ruleset of that name, or creates it
+  local name="$1" file="$2" id=""
+  log "Ruleset '$name' on the default branch"
   if dry; then id="${FK_DRY_RULESET_ID:-}"; else
-    id="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$RULESET_NAME\") | .id")"
+    id="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id")"
   fi
   if [ -n "$id" ]; then
     run_with_input_file "$file" gh api --method PUT "repos/$REPO/rulesets/$id" --input -
@@ -409,7 +422,20 @@ apply_ruleset() {
     run_with_input_file "$file" gh api --method POST "repos/$REPO/rulesets" --input -
     note "created ruleset"
   fi
+}
+
+apply_rulesets() {
+  local developer_id
+  [ -n "$WORKDIR" ] || WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/fk-sandbox-XXXXXX")"
+  ruleset_json > "$WORKDIR/ruleset.json"
+  put_ruleset "$RULESET_NAME" "$WORKDIR/ruleset.json"
   note "required checks (source: App $APP_ID): ${REQUIRED_CHECKS[*]}"
+
+  if dry; then developer_id=1; else developer_id="$(gh api "users/$DEVELOPER" --jq .id)"; fi
+  [[ "$developer_id" =~ ^[0-9]+$ ]] || die "could not look up the account ID of '$DEVELOPER'"
+  merge_ruleset_json "$developer_id" > "$WORKDIR/merge-ruleset.json"
+  put_ruleset "$MERGE_RULESET_NAME" "$WORKDIR/merge-ruleset.json"
+  note "only $DEVELOPER can merge; GitHub labels that button 'Bypass rules and merge'"
 }
 
 # --- 8. drill issues ------------------------------------------------------------------------------------
@@ -447,6 +473,6 @@ create_labels
 create_stories
 push_seed
 actions_settings
-apply_ruleset
+apply_rulesets
 open_drill_issues
 summary

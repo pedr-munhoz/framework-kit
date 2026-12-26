@@ -62,3 +62,15 @@ Found: the bot token step warns that its `app-id` input is deprecated (#45).
 - Reusing calibration results after a description edit.
 - Running drill 02 a second time (covered by the script tests only).
 - The corrected threshold wording: drill 6 was not repeated.
+
+## Agent restrictions
+
+Run on 2026-12-26 against `framework-sandbox-3`, with the agent as its own Linux user (`bootstrap/agent/`) and Claude
+Code 2.1.358.
+
+| Check | Outcome |
+|---|---|
+| Verification drill, pull request not approved | 19 of 19: the agent could do its own work, and every forbidden action was refused |
+| Verification drill, pull request approved and every check green ([#14](https://github.com/pedr-munhoz/framework-sandbox-3/pull/14)) | 19 of 19, with the `developer-merges` ruleset in place |
+| The developer merges the same pull request | Worked, through "Bypass rules and merge" |
+| .NET build and test inside the agent's sandbox | Passed, after two changes to the policy |

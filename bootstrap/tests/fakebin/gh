@@ -8,10 +8,15 @@ mkdir -p "$state"
 printf '%s\n' "$*" >> "$log"
 
 stdin_to() { cat > "$state/$1"; }
+ruleset_stdin() {   # saved under the ruleset's own name
+  local json; json="$(cat)"
+  printf '%s\n' "$json" > "$state/ruleset-$(sed -n 's/^  "name": "\(.*\)",$/\1/p' <<<"$json").json"
+}
 
 case "$*" in
   "auth status"*) exit 0 ;;
   "auth setup-git"*) exit 0 ;;
+  "api users/"*" --jq .id") echo "${FAKE_USER_ID-4242}" ;;
   "api user --jq .login") echo "${FAKE_GH_LOGIN:-dev}" ;;
   "api repos/"*"/commits/"*) [ "${FAKE_KIT_REF_EXISTS:-1}" = "1" ] || exit 1; echo "${FAKE_KIT_SHA:-}" ;;
   "repo view "*) [ "${FAKE_REPO_EXISTS:-0}" = "1" ] || exit 1 ;;
@@ -44,8 +49,8 @@ case "$*" in
   "api --method PUT repos/"*"/actions/permissions/workflow"*) : ;;
   "api --method PUT repos/"*"/actions/permissions/fork-pr-contributor-approval"*) [ "${FAKE_FORK_API:-1}" = "1" ] || exit 1 ;;
   "api repos/"*"/rulesets --jq"*) [ -n "${FAKE_RULESET_ID:-}" ] && echo "$FAKE_RULESET_ID" || true ;;
-  "api --method POST repos/"*"/rulesets --input -") stdin_to ruleset.json ;;
-  "api --method PUT repos/"*"/rulesets/"*" --input -") stdin_to ruleset.json ;;
+  "api --method POST repos/"*"/rulesets --input -") ruleset_stdin ;;
+  "api --method PUT repos/"*"/rulesets/"*" --input -") ruleset_stdin ;;
   "repo clone "*)
     # repo clone REPO DIR -- -q  → clone the fake remote
     dir="$4"; git clone -q "${FAKE_REMOTE:?}" "$dir" ;;

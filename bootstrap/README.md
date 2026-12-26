@@ -42,9 +42,10 @@ What it does, in this order:
 | Seed commit pushed straight to the default branch | Before protection: reviews read policy and prompts from the default branch, so it must contain them |
 | Actions settings: read-only default token; approval required for all fork PR workflows | If the fork-approval API call fails, the script prints the manual step |
 | Ruleset `framework-gates` | Requires the bot-written checks `ai-review`, `developer-approval`, `review-calibration` (source: the App); blocks deletion and force pushes; requires PRs; **no** required approving reviews; no bypass actors |
+| Ruleset `developer-merges` | Only the developer's account can update the default branch, and only through a PR, so the agent cannot merge even an approved one. Your merge button reads **Bypass rules and merge**: the bypass covers this ruleset only, never the required checks |
 | Drill tracking issues | One per drill, labelled `drill` |
 
-Re-running with `--reuse` is safe: it never rewrites the default branch once it exists, updates the ruleset and the policy in place and skips issues that already exist.
+Re-running with `--reuse` is safe: it never rewrites the default branch once it exists, updates the rulesets and the policy in place and skips issues that already exist.
 
 ### Updating an older sandbox
 

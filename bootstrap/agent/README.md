@@ -75,8 +75,8 @@ If GitHub calls fail with an expired token, see `systemctl status framework-kit-
 ## Limits
 
 - There is no network firewall. The project's contents and the agent's own token can still leave the machine.
-- What stops a merge is the repository's required checks. Once a pull request has passed them all, including your
-  approval, a token that can write contents can merge it.
+- What stops the agent from merging a pull request you have approved is the repository's `developer-merges` ruleset, which
+  the bootstrap creates. To check it, run the drill once more on an approved pull request before you merge it.
 - The agent is signed in to your Claude subscription and uses its limits. The policy turns off the tools that reach
   the rest of that account; check `/mcp` after a Claude Code update, since new ones can appear.
 - Cloud sessions are not covered.
