@@ -11,5 +11,5 @@ diff --git a/policy/adoption.yaml b/policy/adoption.yaml
    sast:                { state: blocking, phase: 1 }
    dependency-scan:     { state: blocking, phase: 1 }
 -  mutation-gate:       { state: advisory, phase: 2e }   # blocking once 10 PRs with advisory results are reviewed
-+  mutation-gate:       { state: blocking, phase: 2e }   # blocking once 10 PRs with advisory results are reviewed
++  mutation-gate:       { state: blocking, phase: 2e }   # since version 5, for stories entering Layer 1 after it merged
    forecasting:         { state: off, phase: 3 }
