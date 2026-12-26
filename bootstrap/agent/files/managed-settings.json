@@ -6,6 +6,7 @@
     { "serverName": "claude-code-remote" }
   ],
   "isolatePeerMachines": true,
+  "env": { "EnableSourceControlManagerQueries": "false" },
   "permissions": {
     "disableBypassPermissionsMode": "disable",
     "disableAutoMode": "disable",
@@ -31,7 +32,7 @@
     "enableWeakerNetworkIsolation": false,
     "filesystem": {
       "disabled": false,
-      "allowWrite": ["~/.nuget", "~/.local/share/NuGet", "~/.dotnet", "~/.npm"]
+      "allowWrite": ["~/.nuget", "~/.local/share/NuGet", "~/.dotnet", "~/.templateengine", "~/.npm"]
     },
     "credentials": { "preset": "standard" },
     "network": {

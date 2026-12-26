@@ -244,6 +244,13 @@ agent_setup "$T/a4.out" --dry-run --repo dev/project --app-id 42 --private-key "
 agent_setup "$T/a6.out" --dry-run --agent "$(id -un)"; check "the developer's own user is refused" [ $? != 0 ]
 if [ "$(id -u)" != 0 ]; then agent_setup "$T/a7.out"; check "a real run needs root" contains "$T/a7.out" "run this as root"; fi
 
+check "every folder the sandbox opens is created first" python3 -I - "$AGENT_DIR/files/managed-settings.json" "$T/a1.out" <<'PY'
+import json, sys
+policy, output = json.load(open(sys.argv[1])), open(sys.argv[2]).read()
+made = next(line for line in output.splitlines() if " mkdir -p " in line).split()
+for folder in policy["sandbox"]["filesystem"]["allowWrite"]:
+    assert folder.replace("~", "/home/fk-test-agent") in made, folder
+PY
 python3 -I - "$AGENT_DIR/files/managed-settings.json" <<'PY'; check "the policy keeps its locks" [ $? = 0 ]
 import json, sys
 p = json.load(open(sys.argv[1]))
