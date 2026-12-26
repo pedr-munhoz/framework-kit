@@ -1,5 +1,7 @@
 # AI review policy — a framework policy file (principle 3).
 # Changed only by PR; every change faces the framework-change review.
+# version: the version of these rules, not of the file format. Bump it in every PR that changes a value
+# below, tightenings included. A change to comments only does not need it.
 version: 1
 
 # Exact, versioned model ID. Never an alias that can move ("latest", "-latest", undated family names).
