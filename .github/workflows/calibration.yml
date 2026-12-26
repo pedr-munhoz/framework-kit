@@ -88,7 +88,8 @@ jobs:
         id: bot
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
-          app-id: ${{ inputs.framework-bot-app-id }}
+          # The numeric App ID works here: GitHub accepts either ID as the token's issuer.
+          client-id: ${{ inputs.framework-bot-app-id }}
           private-key: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
 
       - name: Mark review-calibration as running
