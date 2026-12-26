@@ -1,0 +1,17 @@
+{
+  "prompt": "code-review@2",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "C12",
+      "severity": "blocking",
+      "file": "Directory.Packages.props",
+      "line": 6,
+      "commit": null,
+      "evidence": "<PackageVersion Include=\"FuzzySharp\" Version=\"2.0.2\" />",
+      "failure_scenario": "A new dependency reaches trunk without being declared",
+      "suggested_resolution": "Name both files and the reason in the declaration"
+    }
+  ],
+  "not_reviewable": []
+}

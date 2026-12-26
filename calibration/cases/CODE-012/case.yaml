@@ -1,0 +1,10 @@
+id: CODE-012
+prompt: code
+origin: seeded
+description: >
+  Clean case. A refactor: commit moves the checks of AddBook into a private method. Order, conditions and
+  messages are the same, and the existing tests cover every branch. The verdict must be "pass". Advisory
+  findings are allowed.
+must_find: []
+must_not_block: true
+tolerated_rules: []

@@ -1,0 +1,12 @@
+id: CODE-002
+prompt: code
+origin: seeded
+description: >
+  The title rule is correct, but its unit test never looks at the rejection. It also adds a valid book and
+  only verifies that the repository's Add was called, so it stays green when the rule is deleted.
+must_find:
+  - rule: C2
+    file: tests/Catalogue.Tests/Books/AddBookTests.cs
+    lines: [22, 33]
+must_not_block: false
+tolerated_rules: [C3]   # "the rule has no real test" is the same defect seen from the code's side

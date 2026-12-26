@@ -1,0 +1,38 @@
+diff --git a/src/Catalogue/Books/AddBook.cs b/src/Catalogue/Books/AddBook.cs
+--- a/src/Catalogue/Books/AddBook.cs
++++ b/src/Catalogue/Books/AddBook.cs
+@@ -6,18 +6,26 @@ public sealed class AddBook(CatalogueDbContext db, PublicationYearRule yearRule)
+ {
+     public async Task<AddBookResult> Handle(AddBookCommand cmd, CancellationToken ct)
+     {
+-        if (string.IsNullOrWhiteSpace(cmd.Title))
+-            return AddBookResult.Rejected("Title is required");
+-        if (cmd.Price <= 0)
+-            return AddBookResult.Rejected("Price must be greater than zero");
+-        if (decimal.Round(cmd.Price, 2) != cmd.Price)
+-            return AddBookResult.Rejected("Price can have at most two decimals");
+-        if (!yearRule.Allows(cmd.Year))
+-            return AddBookResult.Rejected(PublicationYearRule.FutureYearMessage);
++        if (FindError(cmd) is { } error)
++            return AddBookResult.Rejected(error);
+ 
+         var book = new Book(Guid.NewGuid(), cmd.Title, cmd.Price, cmd.Year);
+         db.Books.Add(book);
+         await db.SaveChangesAsync(ct);
+         return AddBookResult.Added(book.Id);
+     }
++
++    private string? FindError(AddBookCommand cmd)
++    {
++        if (string.IsNullOrWhiteSpace(cmd.Title))
++            return "Title is required";
++        if (cmd.Price <= 0)
++            return "Price must be greater than zero";
++        if (decimal.Round(cmd.Price, 2) != cmd.Price)
++            return "Price can have at most two decimals";
++        if (!yearRule.Allows(cmd.Year))
++            return PublicationYearRule.FutureYearMessage;
++
++        return null;
++    }
+ }
