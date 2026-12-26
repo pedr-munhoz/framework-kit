@@ -1,0 +1,14 @@
+# Placeholders the Claude Code sandbox shows at the root of a repository while a command runs.
+# Files a project already tracks are not affected. To add a new one of these on purpose: git add -f
+/.bash_profile
+/.bashrc
+/.claude/
+/.gitconfig
+/.gitmodules
+/.idea
+/.mcp.json
+/.profile
+/.ripgreprc
+/.vscode
+/.zprofile
+/.zshrc
