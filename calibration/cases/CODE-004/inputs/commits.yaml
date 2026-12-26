@@ -1,0 +1,7 @@
+- sha: f3a60d9
+  author: ai-agent[bot]
+  message: "feat: edit the title of a book (CAT-21 R1)"
+  files:
+    - src/Catalogue.Api/Books/BookEndpoints.cs
+    - src/Catalogue/Books/EditBook.cs
+    - tests/Catalogue.Tests/Books/EditBookTests.cs

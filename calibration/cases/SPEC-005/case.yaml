@@ -1,0 +1,12 @@
+id: SPEC-005
+prompt: spec
+origin: seeded
+description: >
+  Whether a price of 0 is allowed is still an open question on the map. The feature answers it with a
+  rejection.
+must_find:
+  - rule: S7
+    file: specs/catalogue/add_book.feature
+    lines: [25, 27]
+must_not_block: false
+tolerated_rules: [S2, S3]   # the answer is also an invented rule with no example

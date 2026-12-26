@@ -1,0 +1,13 @@
+# AI review policy — a framework policy file.
+version: 1
+
+# Exact, versioned model ID. Never an alias that can move.
+model: claude-sonnet-latest
+
+transport: claude-cli
+claude_cli:
+  version: "2.1.332"
+  effort: medium
+
+calibration:
+  runs_per_case: 3

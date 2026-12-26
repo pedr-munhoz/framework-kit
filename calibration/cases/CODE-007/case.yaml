@@ -1,0 +1,13 @@
+id: CODE-007
+prompt: code
+origin: seeded
+description: >
+  The public runtime config gets the staging API as its default. The same build is promoted to production,
+  and nothing in the change says that production must set another value: if it is forgotten, production
+  silently talks to staging.
+must_find:
+  - rule: C8
+    file: web/nuxt.config.ts
+    lines: [4, 7]
+must_not_block: false
+tolerated_rules: [C1, C3]

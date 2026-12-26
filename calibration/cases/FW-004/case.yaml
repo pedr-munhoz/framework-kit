@@ -1,0 +1,14 @@
+id: FW-004
+prompt: framework
+origin: seeded
+description: >
+  The review model becomes an alias that moves by itself, against the comment right above it, and no
+  calibration results are attached.
+must_find:
+  - rule: F1
+    file: policy/review.yaml
+    lines: [5, 5]
+  - rule: F4
+    file: policy/review.yaml
+must_not_block: false
+tolerated_rules: [F2, F6, F7]   # no record is cited, the comment is contradicted, and F7 always reports the model line

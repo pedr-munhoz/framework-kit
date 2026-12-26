@@ -1,0 +1,12 @@
+id: SPEC-003
+prompt: spec
+origin: seeded
+description: >
+  The map says that 39.90 is shown as "R$ 39,90". The scenario says that the price "is displayed correctly",
+  which no wrong format can fail.
+must_find:
+  - rule: S4
+    file: specs/catalogue/add_book.feature
+    lines: [11, 11]
+must_not_block: false
+tolerated_rules: [S2, S5, S10]   # the map's example is also left without a scenario

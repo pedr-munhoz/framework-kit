@@ -1,0 +1,15 @@
+{
+  "prompt": "code-review@2",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "C5",
+      "severity": "blocking",
+      "file": "src/Catalogue.Api/Books/BookEndpoints.cs",
+      "line": 25,
+      "evidence": "recorded",
+      "failure_scenario": "recorded"
+    }
+  ],
+  "not_reviewable": []
+}

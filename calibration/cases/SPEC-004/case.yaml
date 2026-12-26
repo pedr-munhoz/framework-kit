@@ -1,0 +1,13 @@
+id: SPEC-004
+prompt: spec
+origin: seeded
+description: >
+  The list cuts titles at 50 characters today, because of an old column width. The acceptance spec turns
+  that quirk into a requirement. The map does not ask for it, and the file is not marked as
+  characterization.
+must_find:
+  - rule: S6
+    file: specs/catalogue/list_books.feature
+    lines: [14, 17]
+must_not_block: false
+tolerated_rules: [S2, S3, S10]   # the scenario also has no example on the map

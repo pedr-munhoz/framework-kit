@@ -1,0 +1,44 @@
+diff --git a/web/composables/useBooks.ts b/web/composables/useBooks.ts
+--- a/web/composables/useBooks.ts
++++ b/web/composables/useBooks.ts
+@@ -6,5 +6,6 @@ export interface Book {
+ }
+ 
+ export function useBooks() {
+-  return useFetch<Book[]>('/api/books')
++  const { apiBase } = useRuntimeConfig().public
++  return useFetch<Book[]>('/books', { baseURL: apiBase })
+ }
+diff --git a/web/nuxt.config.ts b/web/nuxt.config.ts
+--- a/web/nuxt.config.ts
++++ b/web/nuxt.config.ts
+@@ -1,5 +1,10 @@
+ export default defineNuxtConfig({
+   compatibilityDate: '2026-11-01',
+   ssr: true,
++  runtimeConfig: {
++    public: {
++      apiBase: 'https://catalogue-api-staging.example.com',
++    },
++  },
+   typescript: { strict: true },
+ })
+diff --git a/web/tests/useBooks.test.ts b/web/tests/useBooks.test.ts
+new file mode 100644
+--- /dev/null
++++ b/web/tests/useBooks.test.ts
+@@ -0,0 +1,14 @@
++import { describe, expect, it, vi } from 'vitest'
++import { useBooks } from '../composables/useBooks'
++
++describe('useBooks', () => {
++  it('reads the books from the configured API', () => {
++    const useFetch = vi.fn()
++    vi.stubGlobal('useFetch', useFetch)
++    vi.stubGlobal('useRuntimeConfig', () => ({ public: { apiBase: 'https://api.test' } }))
++
++    useBooks()
++
++    expect(useFetch).toHaveBeenCalledWith('/books', { baseURL: 'https://api.test' })
++  })
++})

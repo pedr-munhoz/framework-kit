@@ -1,0 +1,11 @@
+# Definition of Ready — what a story needs before work on it starts.
+# A change applies only to stories entering Layer 1 after it merges.
+version: 4
+example_map:
+  max_rules: 9               # more rules than this: split the story
+  max_examples_per_rule: 6
+  max_open_questions: 0
+criteria:
+  - id: intent-stated
+  - id: every-rule-has-an-example
+  - id: mandatory-question-types-asked

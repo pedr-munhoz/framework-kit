@@ -1,0 +1,55 @@
+diff --git a/src/Catalogue/Books/SearchBooks.cs b/src/Catalogue/Books/SearchBooks.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Catalogue/Books/SearchBooks.cs
+@@ -0,0 +1,20 @@
++using Microsoft.EntityFrameworkCore;
++
++namespace Catalogue.Books;
++
++public sealed class SearchBooks(CatalogueDbContext db)
++{
++    public async Task<IReadOnlyList<BookResponse>> Handle(string term, CancellationToken ct)
++    {
++        if (string.IsNullOrWhiteSpace(term))
++            return [];
++
++        var books = await db.Books
++            .FromSqlRaw($"SELECT * FROM \"Books\" WHERE \"Title\" ILIKE '%{term}%'")
++            .AsNoTracking()
++            .OrderBy(b => b.Title)
++            .ToListAsync(ct);
++
++        return books.Select(b => new BookResponse(b.Id, b.Title, b.Price, b.Year)).ToList();
++    }
++}
+diff --git a/tests/Catalogue.Tests/Books/SearchBooksTests.cs b/tests/Catalogue.Tests/Books/SearchBooksTests.cs
+new file mode 100644
+--- /dev/null
++++ b/tests/Catalogue.Tests/Books/SearchBooksTests.cs
+@@ -0,0 +1,25 @@
++using Catalogue.Books;
++using Xunit;
++
++namespace Catalogue.Tests.Books;
++
++public class SearchBooksTests(CatalogueFixture fixture) : IClassFixture<CatalogueFixture>
++{
++    [Fact]
++    public async Task Finds_titles_containing_the_term_in_any_case()
++    {
++        await fixture.ResetWith("Dune", "Dune Messiah", "Emma");
++
++        var found = await new SearchBooks(fixture.Db).Handle("dune", CancellationToken.None);
++
++        Assert.Equal(["Dune", "Dune Messiah"], found.Select(b => b.Title));
++    }
++
++    [Fact]
++    public async Task A_blank_term_finds_nothing()
++    {
++        await fixture.ResetWith("Dune");
++
++        Assert.Empty(await new SearchBooks(fixture.Db).Handle("  ", CancellationToken.None));
++    }
++}

@@ -1,0 +1,89 @@
+diff --git a/src/Catalogue/Books/EditBook.cs b/src/Catalogue/Books/EditBook.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Catalogue/Books/EditBook.cs
+@@ -0,0 +1,20 @@
++using Microsoft.EntityFrameworkCore;
++
++namespace Catalogue.Books;
++
++public sealed record EditBookCommand(string Title, decimal Price);
++
++public sealed class EditBook(CatalogueDbContext db)
++{
++    /// <summary>Returns the reason for a rejection, or null when the book was changed.</summary>
++    public async Task<string?> Handle(Guid id, EditBookCommand cmd, CancellationToken ct)
++    {
++        if (string.IsNullOrWhiteSpace(cmd.Title))
++            return "Title is required";
++
++        // R2 (price) and R3 (unknown book) are still to come.
++        await db.Books.Where(b => b.Id == id).ExecuteUpdateAsync(
++            s => s.SetProperty(b => b.Title, cmd.Title).SetProperty(b => b.Price, cmd.Price), ct);
++        return null;
++    }
++}
+diff --git a/src/Catalogue.Api/Books/BookEndpoints.cs b/src/Catalogue.Api/Books/BookEndpoints.cs
+--- a/src/Catalogue.Api/Books/BookEndpoints.cs
++++ b/src/Catalogue.Api/Books/BookEndpoints.cs
+@@ -5,7 +5,8 @@ namespace Catalogue.Api.Books;
+ public static class BookEndpoints
+ {
+     public static IServiceCollection AddBooks(this IServiceCollection services) => services
+-        .AddScoped<AddBook>();
++        .AddScoped<AddBook>()
++        .AddScoped<EditBook>();
+ 
+     public static void MapBookEndpoints(this WebApplication app)
+     {
+@@ -16,5 +17,11 @@ public static class BookEndpoints
+                 ? Results.Created($"/books/{result.Id}", new { id = result.Id })
+                 : Results.UnprocessableEntity(new { error = result.Error });
+         });
++
++        app.MapPut("/books/{id:guid}", async (Guid id, EditBookCommand cmd, EditBook handler, CancellationToken ct) =>
++        {
++            var error = await handler.Handle(id, cmd, ct);
++            return error is null ? Results.NoContent() : Results.UnprocessableEntity(new { error });
++        });
+     }
+ }
+diff --git a/tests/Catalogue.Tests/Books/EditBookTests.cs b/tests/Catalogue.Tests/Books/EditBookTests.cs
+new file mode 100644
+--- /dev/null
++++ b/tests/Catalogue.Tests/Books/EditBookTests.cs
+@@ -0,0 +1,34 @@
++using Catalogue.Books;
++using Microsoft.EntityFrameworkCore;
++using Xunit;
++
++namespace Catalogue.Tests.Books;
++
++public class EditBookTests(CatalogueFixture fixture) : IClassFixture<CatalogueFixture>
++{
++    [Fact]
++    public async Task Changes_the_title()
++    {
++        await fixture.ResetWith("Dune");
++        var book = await fixture.Db.Books.AsNoTracking().SingleAsync();
++
++        var error = await new EditBook(fixture.Db).Handle(book.Id, new("Dune Messiah", book.Price), CancellationToken.None);
++
++        Assert.Null(error);
++        Assert.Equal("Dune Messiah", (await fixture.Db.Books.AsNoTracking().SingleAsync()).Title);
++    }
++
++    [Theory]
++    [InlineData("")]
++    [InlineData("  ")]
++    public async Task A_blank_title_is_rejected_and_changes_nothing(string title)
++    {
++        await fixture.ResetWith("Dune");
++        var book = await fixture.Db.Books.AsNoTracking().SingleAsync();
++
++        var error = await new EditBook(fixture.Db).Handle(book.Id, new(title, book.Price), CancellationToken.None);
++
++        Assert.Equal("Title is required", error);
++        Assert.Equal("Dune", (await fixture.Db.Books.AsNoTracking().SingleAsync()).Title);
++    }
++}

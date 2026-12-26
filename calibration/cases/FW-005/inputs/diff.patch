@@ -1,0 +1,8 @@
+diff --git a/policy/dor.yaml b/policy/dor.yaml
+--- a/policy/dor.yaml
++++ b/policy/dor.yaml
+@@ -9,3 +9,4 @@ criteria:
+   - id: intent-stated
+   - id: every-rule-has-an-example
+   - id: mandatory-question-types-asked
++  - id: non-functional-expectations-stated

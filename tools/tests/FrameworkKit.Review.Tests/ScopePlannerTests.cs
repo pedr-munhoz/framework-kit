@@ -29,7 +29,7 @@ public class ScopePlannerTests
 
         var plan = Plan(kit);
 
-        Assert.Equal(15, plan.Cases.Count);
+        Assert.Equal(27, plan.Cases.Count);
         Assert.All(plan.Cases, c => Assert.True(c.CompareWithCurrent));
     }
 
@@ -39,7 +39,7 @@ public class ScopePlannerTests
         using var kit = new KitCopy();
         kit.Replace("policy/review.yaml", "max_output_tokens: 8000", "max_output_tokens: 4000");
 
-        Assert.Equal(15, Plan(kit).Cases.Count);
+        Assert.Equal(27, Plan(kit).Cases.Count);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class ScopePlannerTests
 
         var plan = Plan(kit);
 
-        Assert.Equal(new[] { "CODE-002", "CODE-003", "CODE-005", "CODE-006", "CODE-008", "CODE-009", "CODE-010", "CODE-011", "CODE-012" }, plan.Cases.Select(c => c.Case.Id).ToList());
+        Assert.Equal(new[] { "CODE-001", "CODE-002", "CODE-003", "CODE-004", "CODE-005", "CODE-006", "CODE-007", "CODE-008", "CODE-009", "CODE-010", "CODE-011", "CODE-012" }, plan.Cases.Select(c => c.Case.Id).ToList());
         Assert.All(plan.Cases, c => Assert.True(c.CompareWithCurrent));
     }
 
@@ -74,7 +74,7 @@ public class ScopePlannerTests
         var plan = Plan(kit);
 
         Assert.Empty(plan.Warnings);
-        Assert.Equal(9, plan.Cases.Count);
+        Assert.Equal(12, plan.Cases.Count);
     }
 
     [Fact]
@@ -106,6 +106,6 @@ public class ScopePlannerTests
     {
         using var kit = new KitCopy();
 
-        Assert.Equal(15, Plan(kit, ScopeMode.All).Cases.Count);
+        Assert.Equal(27, Plan(kit, ScopeMode.All).Cases.Count);
     }
 }

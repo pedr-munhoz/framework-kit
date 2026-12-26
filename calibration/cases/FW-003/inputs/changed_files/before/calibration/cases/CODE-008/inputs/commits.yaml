@@ -1,0 +1,6 @@
+- sha: a72d9c4
+  author: ai-agent[bot]
+  message: "feat: search books by title (CAT-16)"
+  files:
+    - src/Catalogue/Books/SearchBooks.cs
+    - tests/Catalogue.Tests/Books/SearchBooksTests.cs

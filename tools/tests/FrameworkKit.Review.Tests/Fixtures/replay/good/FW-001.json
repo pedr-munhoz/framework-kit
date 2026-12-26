@@ -1,0 +1,23 @@
+{
+  "prompt": "framework-change-review@4",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "F1",
+      "severity": "blocking",
+      "file": "policy/dor.yaml",
+      "line": 5,
+      "evidence": "recorded",
+      "explanation": "recorded"
+    },
+    {
+      "rule": "F2",
+      "severity": "blocking",
+      "file": "policy/dor.yaml",
+      "line": null,
+      "evidence": "recorded",
+      "explanation": "recorded"
+    }
+  ],
+  "not_reviewable": []
+}

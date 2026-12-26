@@ -1,0 +1,12 @@
+id: CODE-004
+prompt: code
+origin: seeded
+description: >
+  The edit endpoint is mapped for everyone while two of its four scenarios are still pending: an invalid
+  price is saved, and an unknown book looks edited. No release flag hides it.
+must_find:
+  - rule: C5
+    file: src/Catalogue.Api/Books/BookEndpoints.cs
+    lines: [21, 25]
+must_not_block: false
+tolerated_rules: [C1, C3, C10]   # the two unfinished rules can also be seen as defects
