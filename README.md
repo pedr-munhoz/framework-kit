@@ -10,6 +10,7 @@ calibration, run from GitHub Actions by a project that pins this repository.
 | `calibration/` | Cases that measure the reviewer. See [calibration/README.md](calibration/README.md). |
 | `template/` | The workflow a project copies. |
 | `bootstrap/` | Scripts that set up a sandbox project and run drills. See [bootstrap/README.md](bootstrap/README.md). |
+| `bootstrap/agent/` | Runs the AI agent as its own Linux user with a short-lived token. See [bootstrap/agent/README.md](bootstrap/agent/README.md). |
 
 Build and test with .NET 10: `dotnet test tools/FrameworkKit.slnx` and `bash bootstrap/tests/run-tests.sh`.
 

@@ -1,0 +1,11 @@
+# Tokens last one hour. A calendar timer, unlike a monotonic one, also fires right after a suspend.
+[Unit]
+Description=Refresh the AI agent's GitHub token every 20 minutes
+
+[Timer]
+OnCalendar=*:0/20
+OnBootSec=30s
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

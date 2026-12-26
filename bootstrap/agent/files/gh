@@ -1,0 +1,5 @@
+#!/bin/sh
+# gh for the agent user: always the current short-lived token, never a stored login.
+GH_TOKEN=$(cat "${FK_AGENT_TOKEN_FILE:-/run/framework-kit-agent/token}") || exit 1
+export GH_TOKEN
+exec "${FK_AGENT_GH:-/usr/bin/gh}" "$@"

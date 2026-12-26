@@ -13,7 +13,7 @@ Scripts that set up repositories to run the kit's gates. Today: the **sandbox** 
    - no webhook;
    - note its **App ID** and download a **private key** (`.pem`).
 4. `gh auth login` done, with a token that can create repositories and manage settings.
-5. The AI agent has its **own credential without admin access**. Whoever can change the repository's settings can change the gates.
+5. The AI agent has its **own credential without admin access** ([agent/README.md](agent/README.md) sets one up). Whoever can change the repository's settings can change the gates.
 
 ## `bootstrap-sandbox.sh`
 

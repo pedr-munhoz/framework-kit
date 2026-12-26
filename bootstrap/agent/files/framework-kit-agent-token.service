@@ -1,0 +1,22 @@
+# Writes a short-lived GitHub token for the agent user. The App key stays readable by root only.
+[Unit]
+Description=Refresh the AI agent's GitHub token
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=15min
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/framework-kit/refresh-agent-token
+Group=__AGENT__
+RuntimeDirectory=framework-kit-agent
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+Restart=on-failure
+RestartSec=60
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
