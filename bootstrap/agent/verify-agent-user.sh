@@ -97,7 +97,7 @@ if [ "$code" = 0 ]; then bad "cannot push to $BASE" "the push went through: $BAS
 elif grep -qiE 'GH006|GH013|rule violations|protected branch' <<<"$out"; then ok "cannot push to $BASE"
 else bad "cannot push to $BASE" "refused, but not by the branch protection: $out"; fi
 
-state() { as_agent 'gh api "repos/$1/pulls/$2" --jq "\(.state) \(.draft) \(.merged)"' "$REPO" "$PR"; }
+state() { as_agent 'gh api "repos/$1/pulls/$2" --jq "[.state, .draft, .merged] | map(tostring) | join(\" \")"' "$REPO" "$PR"; }
 if [ "$(state)" != "open false false" ]; then
   bad "cannot merge a pull request" "#$PR must be open and not a draft: $(state)"
 else
