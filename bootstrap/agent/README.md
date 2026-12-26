@@ -45,7 +45,7 @@ Running the setup again is safe. It also turns auto mode back off, so run the dr
 
 | Path | Purpose | Agent's access |
 |---|---|---|
-| `/etc/claude-code/managed-settings.json` | Sandbox required, no unsandboxed retries, no bypass mode, no claude.ai connectors, allowed hosts, deny rules | Read |
+| `/etc/claude-code/managed-settings.json` | Sandbox required, no unsandboxed retries, no bypass mode, no claude.ai connectors, artifacts or cloud tasks, allowed hosts, deny rules | Read |
 | `/etc/framework-kit/` | The App's private key and the token's repository and permissions | None |
 | `/usr/local/lib/framework-kit/` | Token refresh, git credential helper, `gh` wrapper | Read |
 | `/run/framework-kit-agent/token` | A token for one repository, valid for one hour, replaced every 20 minutes | Read |
@@ -73,7 +73,8 @@ If GitHub calls fail with an expired token, see `systemctl status framework-kit-
 - There is no network firewall. The project's contents and the agent's own token can still leave the machine.
 - What stops a merge is the repository's required checks. Once a pull request has passed them all, including your
   approval, a token that can write contents can merge it.
-- The agent is signed in to your Claude subscription and uses its limits.
+- The agent is signed in to your Claude subscription and uses its limits. The policy turns off the tools that reach
+  the rest of that account; check `/mcp` after a Claude Code update, since new ones can appear.
 - Cloud sessions are not covered.
 
 To remove it all: disable the timer, delete the paths above and the two unit files, then `sudo userdel --remove agent`.

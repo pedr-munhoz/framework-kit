@@ -1,9 +1,20 @@
 {
   "disableClaudeAiConnectors": true,
+  "enableArtifact": false,
+  "deniedMcpServers": [
+    { "serverName": "claude-artifacts" },
+    { "serverName": "claude-code-remote" }
+  ],
+  "isolatePeerMachines": true,
   "permissions": {
     "disableBypassPermissionsMode": "disable",
     "disableAutoMode": "disable",
     "deny": [
+      "mcp__claude-artifacts__*",
+      "mcp__claude-code-remote__*",
+      "RemoteTrigger",
+      "SendToProject",
+      "SendToProjectContext",
       "Read(~/.claude/.credentials.json)",
       "Bash(gh pr merge *)",
       "Bash(gh pr review *)",
