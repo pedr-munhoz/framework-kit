@@ -13,7 +13,7 @@ public class ConfigurationTests
 
         Assert.Equal(new[] { "code", "framework", "spec" }, config.Prompts.Keys.Order(StringComparer.Ordinal).ToList());
         Assert.Equal(3, config.Policy.Calibration.RunsPerCase);
-        Assert.Equal(new[] { "CODE-002", "CODE-003", "CODE-005", "CODE-006", "CODE-008", "CODE-009", "CODE-010", "CODE-011", "CODE-012", "FW-002", "FW-006", "FW-007", "FW-008", "SPEC-002", "SPEC-007" }, config.Cases.Select(c => c.Id).ToList());
+        Assert.Equal(new[] { "CODE-001", "CODE-002", "CODE-003", "CODE-004", "CODE-005", "CODE-006", "CODE-007", "CODE-008", "CODE-009", "CODE-010", "CODE-011", "CODE-012", "FW-001", "FW-002", "FW-003", "FW-004", "FW-005", "FW-006", "FW-007", "FW-008", "SPEC-001", "SPEC-002", "SPEC-003", "SPEC-004", "SPEC-005", "SPEC-006", "SPEC-007" }, config.Cases.Select(c => c.Id).ToList());
     }
 
     [Fact]

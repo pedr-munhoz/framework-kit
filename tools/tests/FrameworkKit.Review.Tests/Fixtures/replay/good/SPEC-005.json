@@ -1,0 +1,15 @@
+{
+  "prompt": "spec-review@2",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "S7",
+      "severity": "blocking",
+      "file": "specs/catalogue/add_book.feature",
+      "line": 27,
+      "evidence": "recorded",
+      "explanation": "recorded"
+    }
+  ],
+  "not_reviewable": []
+}

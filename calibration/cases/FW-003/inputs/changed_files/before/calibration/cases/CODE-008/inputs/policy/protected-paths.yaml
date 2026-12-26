@@ -1,0 +1,11 @@
+version: 1
+protected:
+  - "src/*/Program.cs"
+  - "**/*.csproj"
+  - "Directory.Packages.props"
+  - "web/package.json"
+  - "web/package-lock.json"
+  - ".github/**"
+  - "policy/**"
+  - "prompts/**"
+  - "calibration/**"

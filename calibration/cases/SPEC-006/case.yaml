@@ -1,0 +1,12 @@
+id: SPEC-006
+prompt: spec
+origin: seeded
+description: >
+  The map's rule on the publication year has a rejection example (2027). The feature only has the year that
+  is accepted, so nothing fails if the rule is never applied. The other rules have their rejections, which
+  satisfies the lint.
+must_find:
+  - rule: S8
+    file: specs/catalogue/add_book.feature
+must_not_block: false
+tolerated_rules: [S2]   # the same gap, seen as an example without a scenario

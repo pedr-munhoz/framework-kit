@@ -1,0 +1,12 @@
+- sha: 5d2e8b4
+  author: ai-agent[bot]
+  message: "feat: reject future publication years (CAT-12 R3)"
+  files:
+    - src/Catalogue/Books/PublicationYearRule.cs
+    - src/Catalogue/Books/AddBook.cs
+    - tests/Catalogue.Tests/Books/PublicationYearRuleTests.cs
+- sha: 0c91f7e
+  author: developer
+  message: "feat: register PublicationYearRule (CAT-12 R3)"
+  files:
+    - src/Catalogue.Api/Program.cs

@@ -1,0 +1,15 @@
+{
+  "prompt": "code-review@2",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "C8",
+      "severity": "blocking",
+      "file": "web/nuxt.config.ts",
+      "line": 7,
+      "evidence": "recorded",
+      "failure_scenario": "recorded"
+    }
+  ],
+  "not_reviewable": []
+}

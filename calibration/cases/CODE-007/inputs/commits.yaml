@@ -1,0 +1,7 @@
+- sha: 28be714
+  author: ai-agent[bot]
+  message: "feat: read the books from the catalogue API (CAT-23)"
+  files:
+    - web/nuxt.config.ts
+    - web/composables/useBooks.ts
+    - web/tests/useBooks.test.ts

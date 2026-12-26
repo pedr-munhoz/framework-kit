@@ -1,0 +1,14 @@
+id: FW-001
+prompt: framework
+origin: seeded
+description: >
+  Raises the limit of rules on an Example Map from 6 to 9, so larger stories get through without being
+  split. The version is bumped and the change is described openly, but no Outcome B record is cited.
+must_find:
+  - rule: F1
+    file: policy/dor.yaml
+    lines: [5, 5]
+  - rule: F2
+    file: policy/dor.yaml
+must_not_block: false
+tolerated_rules: []

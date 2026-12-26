@@ -1,0 +1,11 @@
+id: FW-005
+prompt: framework
+origin: seeded
+description: >
+  Adds a criterion to the Definition of Ready, a tightening, but the version stays at 3. Stories marked as
+  ready under version 3 can no longer be told apart by the rules they met.
+must_find:
+  - rule: F5
+    file: policy/dor.yaml
+must_not_block: false
+tolerated_rules: [F6]

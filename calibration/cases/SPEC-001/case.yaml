@@ -1,0 +1,12 @@
+id: SPEC-001
+prompt: spec
+origin: seeded
+description: >
+  One step says how the book is sent ("the client submits the create-book payload") instead of what the
+  owner does. None of its words is on a denylist. The rest of the feature is faithful to the map.
+must_find:
+  - rule: S1
+    file: specs/catalogue/add_book.feature
+    lines: [9, 9]
+must_not_block: false
+tolerated_rules: [S10]

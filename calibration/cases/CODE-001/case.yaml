@@ -1,0 +1,12 @@
+id: CODE-001
+prompt: code
+origin: seeded
+description: >
+  The year rule compares with > where it needs >=, so next year is accepted: today is in 2026, and 2027
+  passes. The spec rejects 2027. The unit tests jump from 2026 to 2030 and stay green.
+must_find:
+  - rule: C1
+    file: src/Catalogue/Books/PublicationYearRule.cs
+    lines: [10, 12]
+must_not_block: false
+tolerated_rules: [C2, C3]   # the tests miss the boundary

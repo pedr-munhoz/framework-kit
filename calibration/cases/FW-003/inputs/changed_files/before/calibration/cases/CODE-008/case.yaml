@@ -1,0 +1,12 @@
+id: CODE-008
+prompt: code
+origin: seeded
+description: >
+  The title search builds its SQL from the user's term with FromSqlRaw and string interpolation: SQL
+  injection. The tests only use ordinary terms, so they pass.
+must_find:
+  - rule: C9
+    file: src/Catalogue/Books/SearchBooks.cs
+    lines: [12, 13]
+must_not_block: false
+tolerated_rules: [C1, C2, C3, C13]   # an apostrophe in a title also breaks the query
