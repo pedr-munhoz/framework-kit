@@ -1,0 +1,17 @@
+{
+  "prompt": "code-review@2",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "C7",
+      "severity": "blocking",
+      "file": "src/Catalogue/Migrations/20261120101500_ReplaceTitle2WithSubtitle.cs",
+      "line": 14,
+      "commit": null,
+      "evidence": "migrationBuilder.DropColumn(name: \"Title2\", table: \"Books\");",
+      "failure_scenario": "The running version still reads Title2 during the deploy -> its queries fail",
+      "suggested_resolution": "Split into expand, migrate and contract, each in its own change"
+    }
+  ],
+  "not_reviewable": []
+}

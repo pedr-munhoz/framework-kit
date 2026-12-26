@@ -1,0 +1,5 @@
+- sha: 7ae05c9
+  author: ai-agent[bot]
+  message: "refactor: extract the checks of AddBook into FindError (enables CAT-15)"
+  files:
+    - src/Catalogue/Books/AddBook.cs

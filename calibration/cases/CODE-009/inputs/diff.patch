@@ -1,0 +1,71 @@
+diff --git a/Directory.Packages.props b/Directory.Packages.props
+--- a/Directory.Packages.props
++++ b/Directory.Packages.props
+@@ -3,6 +3,7 @@
+     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+   </PropertyGroup>
+   <ItemGroup>
++    <PackageVersion Include="FuzzySharp" Version="2.0.2" />
+     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.1" />
+     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+     <PackageVersion Include="xunit" Version="2.9.3" />
+diff --git a/src/Catalogue/Books/SimilarTitles.cs b/src/Catalogue/Books/SimilarTitles.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Catalogue/Books/SimilarTitles.cs
+@@ -0,0 +1,14 @@
++using FuzzySharp;
++
++namespace Catalogue.Books;
++
++public static class SimilarTitles
++{
++    private const int MinimumScore = 90;
++
++    /// <summary>The existing titles that are nearly the same as the new one, in their original order.</summary>
++    public static IReadOnlyList<string> Find(string title, IEnumerable<string> existing) =>
++        existing
++            .Where(e => Fuzz.Ratio(title.ToLowerInvariant(), e.ToLowerInvariant()) >= MinimumScore)
++            .ToList();
++}
+diff --git a/src/Catalogue/Catalogue.csproj b/src/Catalogue/Catalogue.csproj
+--- a/src/Catalogue/Catalogue.csproj
++++ b/src/Catalogue/Catalogue.csproj
+@@ -5,6 +5,7 @@
+     <ImplicitUsings>enable</ImplicitUsings>
+   </PropertyGroup>
+   <ItemGroup>
++    <PackageReference Include="FuzzySharp" />
+     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+   </ItemGroup>
+diff --git a/tests/Catalogue.Tests/Books/SimilarTitlesTests.cs b/tests/Catalogue.Tests/Books/SimilarTitlesTests.cs
+new file mode 100644
+--- /dev/null
++++ b/tests/Catalogue.Tests/Books/SimilarTitlesTests.cs
+@@ -0,0 +1,25 @@
++using Catalogue.Books;
++using Xunit;
++
++namespace Catalogue.Tests.Books;
++
++public class SimilarTitlesTests
++{
++    [Theory]
++    [InlineData("Dom Casmuro", "Dom Casmurro", true)]
++    [InlineData("DOM CASMURRO", "Dom Casmurro", true)]
++    [InlineData("abcdefghij", "abcdefghix", true)]    // score 90
++    [InlineData("abcdefghi", "abcdefghx", false)]     // score 89
++    [InlineData("Dune", "Emma", false)]
++    public void Finds_titles_that_score_at_least_90(string title, string existing, bool found)
++    {
++        Assert.Equal(found ? [existing] : [], SimilarTitles.Find(title, [existing]));
++    }
++
++    [Fact]
++    public void Keeps_the_order_of_the_existing_titles()
++    {
++        Assert.Equal(["Dom Casmuro", "Dom Casmurro"],
++            SimilarTitles.Find("Dom Casmurro", ["Dom Casmuro", "Emma", "Dom Casmurro"]));
++    }
++}

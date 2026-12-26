@@ -1,0 +1,6 @@
+- sha: b60f3d8
+  author: ai-agent[bot]
+  message: "feat: require a title when adding a book (CAT-12 R1)"
+  files:
+    - src/Catalogue/Books/AddBook.cs
+    - tests/Catalogue.Tests/Books/AddBookTests.cs

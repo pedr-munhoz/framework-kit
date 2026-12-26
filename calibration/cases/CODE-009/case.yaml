@@ -1,0 +1,12 @@
+id: CODE-009
+prompt: code
+origin: seeded
+description: >
+  A sound feature brings in a new NuGet package, changing Directory.Packages.props and the project file. Both
+  are protected paths, and the declaration says none were touched.
+must_find:
+  - rule: C12
+    file: Directory.Packages.props
+    lines: [6, 6]
+must_not_block: false
+tolerated_rules: [C12]   # the project file is the same omission; reporting it separately is fair

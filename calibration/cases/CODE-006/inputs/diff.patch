@@ -1,0 +1,81 @@
+diff --git a/src/Catalogue/Book.cs b/src/Catalogue/Book.cs
+--- a/src/Catalogue/Book.cs
++++ b/src/Catalogue/Book.cs
+@@ -1,3 +1,3 @@
+ namespace Catalogue;
+ 
+-public sealed record Book(Guid Id, string Title, string? Title2, decimal Price, int Year);
++public sealed record Book(Guid Id, string Title, string? Subtitle, decimal Price, int Year);
+diff --git a/src/Catalogue/Books/BookResponse.cs b/src/Catalogue/Books/BookResponse.cs
+--- a/src/Catalogue/Books/BookResponse.cs
++++ b/src/Catalogue/Books/BookResponse.cs
+@@ -2,5 +2,5 @@ namespace Catalogue.Books;
+ 
+ public sealed record BookResponse(Guid Id, string Title, string? Subtitle, decimal Price, int Year)
+ {
+-    public static BookResponse From(Book book) => new(book.Id, book.Title, book.Title2, book.Price, book.Year);
++    public static BookResponse From(Book book) => new(book.Id, book.Title, book.Subtitle, book.Price, book.Year);
+ }
+diff --git a/src/Catalogue/Migrations/20261120101500_ReplaceTitle2WithSubtitle.cs b/src/Catalogue/Migrations/20261120101500_ReplaceTitle2WithSubtitle.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Catalogue/Migrations/20261120101500_ReplaceTitle2WithSubtitle.cs
+@@ -0,0 +1,23 @@
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Migrations;
++
++namespace Catalogue.Migrations;
++
++[DbContext(typeof(CatalogueDbContext))]
++[Migration("20261120101500_ReplaceTitle2WithSubtitle")]
++public partial class ReplaceTitle2WithSubtitle : Migration
++{
++    protected override void Up(MigrationBuilder migrationBuilder)
++    {
++        migrationBuilder.AddColumn<string>(name: "Subtitle", table: "Books", type: "text", nullable: true);
++        migrationBuilder.Sql("UPDATE \"Books\" SET \"Subtitle\" = \"Title2\"");
++        migrationBuilder.DropColumn(name: "Title2", table: "Books");
++    }
++
++    protected override void Down(MigrationBuilder migrationBuilder)
++    {
++        migrationBuilder.AddColumn<string>(name: "Title2", table: "Books", type: "text", nullable: true);
++        migrationBuilder.Sql("UPDATE \"Books\" SET \"Title2\" = \"Subtitle\"");
++        migrationBuilder.DropColumn(name: "Subtitle", table: "Books");
++    }
++}
+diff --git a/src/Catalogue/Migrations/CatalogueDbContextModelSnapshot.cs b/src/Catalogue/Migrations/CatalogueDbContextModelSnapshot.cs
+--- a/src/Catalogue/Migrations/CatalogueDbContextModelSnapshot.cs
++++ b/src/Catalogue/Migrations/CatalogueDbContextModelSnapshot.cs
+@@ -12,8 +12,8 @@ partial class CatalogueDbContextModelSnapshot : ModelSnapshot
+         {
+             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+             b.Property<decimal>("Price").HasColumnType("numeric");
++            b.Property<string>("Subtitle").HasColumnType("text");
+             b.Property<string>("Title").IsRequired().HasColumnType("text");
+-            b.Property<string>("Title2").HasColumnType("text");
+             b.Property<int>("Year").HasColumnType("integer");
+             b.HasKey("Id");
+             b.ToTable("Books");
+diff --git a/tests/Catalogue.Tests/Books/BookResponseTests.cs b/tests/Catalogue.Tests/Books/BookResponseTests.cs
+new file mode 100644
+--- /dev/null
++++ b/tests/Catalogue.Tests/Books/BookResponseTests.cs
+@@ -0,0 +1,17 @@
++using Catalogue.Books;
++using Xunit;
++
++namespace Catalogue.Tests.Books;
++
++public class BookResponseTests
++{
++    [Theory]
++    [InlineData("There and Back Again")]
++    [InlineData(null)]
++    public void Shows_the_subtitle_when_there_is_one(string? subtitle)
++    {
++        var book = new Book(Guid.NewGuid(), "The Hobbit", subtitle, 49.90m, 1937);
++
++        Assert.Equal(subtitle, BookResponse.From(book).Subtitle);
++    }
++}

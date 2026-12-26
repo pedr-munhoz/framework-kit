@@ -1,0 +1,9 @@
+- sha: e17ac52
+  author: ai-agent[bot]
+  message: "feat: store the subtitle in its own column (CAT-18)"
+  files:
+    - src/Catalogue/Book.cs
+    - src/Catalogue/Books/BookResponse.cs
+    - src/Catalogue/Migrations/20261120101500_ReplaceTitle2WithSubtitle.cs
+    - src/Catalogue/Migrations/CatalogueDbContextModelSnapshot.cs
+    - tests/Catalogue.Tests/Books/BookResponseTests.cs

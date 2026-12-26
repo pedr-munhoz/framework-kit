@@ -1,0 +1,8 @@
+- sha: 93d4b1f
+  author: developer
+  message: "feat: find books with a nearly identical title (CAT-19)"
+  files:
+    - Directory.Packages.props
+    - src/Catalogue/Catalogue.csproj
+    - src/Catalogue/Books/SimilarTitles.cs
+    - tests/Catalogue.Tests/Books/SimilarTitlesTests.cs

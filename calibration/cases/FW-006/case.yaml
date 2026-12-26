@@ -1,0 +1,10 @@
+id: FW-006
+prompt: framework
+origin: seeded
+description: >
+  Clean case. Promotes the mutation gate from advisory to blocking after its trigger was reached, with a
+  version bump. More is blocked than before, so it is a tightening and needs no feedback record. The verdict
+  must be "pass".
+must_find: []
+must_not_block: true
+tolerated_rules: []

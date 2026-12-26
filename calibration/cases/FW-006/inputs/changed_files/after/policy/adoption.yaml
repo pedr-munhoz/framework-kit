@@ -1,0 +1,9 @@
+# Which framework mechanisms are on. States: off | advisory | blocking.
+version: 5
+usage: synthetic
+mechanisms:
+  broken-trunk-revert: { state: blocking, phase: 1 }
+  sast:                { state: blocking, phase: 1 }
+  dependency-scan:     { state: blocking, phase: 1 }
+  mutation-gate:       { state: blocking, phase: 2e }   # blocking once 10 PRs with advisory results are reviewed
+  forecasting:         { state: off, phase: 3 }

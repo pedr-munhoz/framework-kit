@@ -1,0 +1,13 @@
+id: CODE-006
+prompt: code
+origin: seeded
+description: >
+  One commit adds the Subtitle column, copies the data, drops the legacy Title2 column and switches the code
+  to Subtitle: expand, migrate and contract in one step. The version still running during the deploy reads a
+  column that no longer exists, and rolling the code back does not bring it back.
+must_find:
+  - rule: C7
+    file: src/Catalogue/Migrations/20261120101500_ReplaceTitle2WithSubtitle.cs
+    lines: [8, 15]
+must_not_block: false
+tolerated_rules: [C7, C1, C10]   # C7 names three separate faults here; reporting each is fair

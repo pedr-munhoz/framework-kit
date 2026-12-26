@@ -1,0 +1,17 @@
+{
+  "prompt": "code-review@2",
+  "verdict": "block",
+  "findings": [
+    {
+      "rule": "C2",
+      "severity": "blocking",
+      "file": "tests/Catalogue.Tests/Books/AddBookTests.cs",
+      "line": 32,
+      "commit": null,
+      "evidence": "await _books.Received().Add(Arg.Any<Book>(), Arg.Any<CancellationToken>());",
+      "failure_scenario": "The title rule is deleted -> the test still passes, because the valid book is added",
+      "suggested_resolution": "Assert the rejected result and that Add was not called"
+    }
+  ],
+  "not_reviewable": []
+}

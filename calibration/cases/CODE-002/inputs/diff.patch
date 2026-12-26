@@ -1,0 +1,33 @@
+diff --git a/src/Catalogue/Books/AddBook.cs b/src/Catalogue/Books/AddBook.cs
+--- a/src/Catalogue/Books/AddBook.cs
++++ b/src/Catalogue/Books/AddBook.cs
+@@ -6,6 +6,8 @@ public sealed class AddBook(IBookRepository books)
+ {
+     public async Task<AddBookResult> Handle(AddBookCommand cmd, CancellationToken ct)
+     {
++        if (string.IsNullOrWhiteSpace(cmd.Title))
++            return AddBookResult.Rejected("Title is required");
+         if (cmd.Price <= 0)
+             return AddBookResult.Rejected("Price must be greater than zero");
+ 
+diff --git a/tests/Catalogue.Tests/Books/AddBookTests.cs b/tests/Catalogue.Tests/Books/AddBookTests.cs
+--- a/tests/Catalogue.Tests/Books/AddBookTests.cs
++++ b/tests/Catalogue.Tests/Books/AddBookTests.cs
+@@ -18,4 +18,17 @@ public class AddBookTests
+         Assert.Equal(AddBookResult.Rejected("Price must be greater than zero"), result);
+         await _books.DidNotReceive().Add(Arg.Any<Book>(), Arg.Any<CancellationToken>());
+     }
++
++    [Theory]
++    [InlineData("")]
++    [InlineData("   ")]
++    public async Task A_book_without_a_title_is_rejected(string title)
++    {
++        var addBook = new AddBook(_books);
++
++        await addBook.Handle(new AddBookCommand(title, 39.90m, 1965), CancellationToken.None);
++        await addBook.Handle(new AddBookCommand("Dune", 39.90m, 1965), CancellationToken.None);
++
++        await _books.Received().Add(Arg.Any<Book>(), Arg.Any<CancellationToken>());
++    }
+ }
