@@ -41,7 +41,7 @@ What it does, in this order:
 | Pause: install the framework-bot App on the sandbox | The App installation cannot be scripted; `--yes` skips the pause |
 | Seed commit pushed straight to the default branch | Before protection: reviews read policy and prompts from the default branch, so it must contain them |
 | Actions settings: read-only default token; approval required for all fork PR workflows | If the fork-approval API call fails, the script prints the manual step |
-| Ruleset `framework-gates` | Requires the bot-written checks `ai-review`, `developer-approval`, `review-calibration` (source: the App); blocks deletion and force pushes; requires PRs; **no** required approving reviews; no bypass actors |
+| Ruleset `framework-gates` | Requires the bot-written checks `ai-review`, `developer-approval`, `review-calibration` (source: the App); blocks deletion and force pushes; requires PRs, merged by merge commit or squash (no rebase merges); **no** required approving reviews; no bypass actors |
 | Ruleset `developer-merges` | Only the developer's account can update the default branch, and only through a PR, so the agent cannot merge even an approved one. Your merge button reads **Bypass rules and merge**: the bypass covers this ruleset only, never the required checks |
 | Drill tracking issues | One per drill, labelled `drill` |
 

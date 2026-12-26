@@ -115,6 +115,7 @@ checks = rules["required_status_checks"]["required_status_checks"]
 assert sorted(c["context"] for c in checks) == ["ai-review", "developer-approval", "review-calibration"], checks
 assert all(c["integration_id"] == 123456 for c in checks), checks
 assert rules["pull_request"]["required_approving_review_count"] == 0
+assert sorted(rules["pull_request"]["allowed_merge_methods"]) == ["merge", "squash"]
 assert r["bypass_actors"] == [] and r["enforcement"] == "active"
 assert {"deletion", "non_fast_forward"} <= rules.keys()
 PY

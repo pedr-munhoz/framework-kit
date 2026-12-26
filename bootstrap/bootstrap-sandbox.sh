@@ -378,6 +378,7 @@ ruleset_json() {
     { "type": "non_fast_forward" },
     { "type": "pull_request",
       "parameters": {
+        "allowed_merge_methods": ["merge", "squash"],
         "required_approving_review_count": 0,
         "dismiss_stale_reviews_on_push": false,
         "require_code_owner_review": false,
