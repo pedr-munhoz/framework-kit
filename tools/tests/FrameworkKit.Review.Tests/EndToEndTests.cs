@@ -68,6 +68,18 @@ public class EndToEndTests : IDisposable
     }
 
     [Fact]
+    public async Task A_change_cannot_lower_how_often_its_own_cases_run()
+    {
+        using var candidate = new KitCopy();
+        candidate.Replace("policy/review.yaml", "runs_per_case: 3", "runs_per_case: 1");
+        candidate.Replace("calibration/cases/SPEC-002/case.yaml", "lines: [29, 32]", "lines: [29, 31]");
+
+        await Program.Calibrate(Options(candidate.Root, Make.Replay("good"), _out, current: Kit.Root), CancellationToken.None);
+
+        Assert.Equal(3, Assert.Single(Report().Cases).CandidateRuns.Count);
+    }
+
+    [Fact]
     public async Task A_regression_is_reported_until_the_case_passes_again()
     {
         var week1 = Path.Combine(_out, "week1");

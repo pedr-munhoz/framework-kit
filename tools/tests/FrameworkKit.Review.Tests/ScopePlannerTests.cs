@@ -91,6 +91,16 @@ public class ScopePlannerTests
     }
 
     [Fact]
+    public void A_case_changed_together_with_the_model_is_pointed_out()
+    {
+        using var kit = new KitCopy();
+        kit.Replace("policy/review.yaml", $"model: {Kit.Model}", "model: claude-opus-5-5");
+        kit.Replace("calibration/cases/SPEC-002/case.yaml", "lines: [29, 32]", "lines: [29, 31]");
+
+        Assert.Contains("SPEC-002 is changed by this PR", Assert.Single(Plan(kit).Warnings));
+    }
+
+    [Fact]
     public void A_removed_case_is_reported()
     {
         using var kit = new KitCopy();
