@@ -226,6 +226,48 @@ for n in 1 2 3; do
 done
 check "  ...each on its own branch" [ "$(git --git-dir="$FAKE_REMOTE" for-each-ref 'refs/heads/drill/02-publication-year-20000101000000*' | wc -l)" = 3 ]
 
+echo "agent user"
+AGENT_DIR="$BOOT/agent"
+agent_setup() { local out="$1"; shift; bash "$AGENT_DIR/setup-agent-user.sh" --developer "$(id -un)" --agent fk-test-agent --skip-packages "$@" > "$out" 2>&1; }
+agent_setup "$T/a1.out" --dry-run; code=$?
+check "dry run without the App succeeds" [ "$code" = 0 ] || cat "$T/a1.out"
+check "  ...creates the user without extra groups" contains "$T/a1.out" "+ useradd --create-home --home-dir /home/fk-test-agent --user-group --shell /bin/bash fk-test-agent"
+check "  ...closes the developer's home" contains "$T/a1.out" "+ chmod 700 $HOME"
+check "  ...limits the policy file to the agent" contains "$T/a1.out" "/etc/claude-code/managed-settings.json (root:fk-test-agent, 640)"
+check "  ...installs no token timer" lacks "$T/a1.out" "systemctl"
+agent_setup "$T/a2.out" --dry-run --repo dev/project --app-id 42 --private-key "$T/key.pem"; code=$?
+check "dry run with the App succeeds" [ "$code" = 0 ] || cat "$T/a2.out"
+check "  ...stores the key for root only" contains "$T/a2.out" "-m 600 $T/key.pem /etc/framework-kit/ai-agent.private-key.pem"
+check "  ...enables the timer" contains "$T/a2.out" "+ systemctl enable --now framework-kit-agent-token.timer"
+agent_setup "$T/a3.out" --dry-run --repo dev/project; check "half of the App's settings is refused" [ $? != 0 ]
+agent_setup "$T/a4.out" --dry-run --repo dev/project --app-id 42 --private-key "$T/bad.pem"; check "a bad App key is refused" [ $? != 0 ]
+agent_setup "$T/a6.out" --dry-run --agent "$(id -un)"; check "the developer's own user is refused" [ $? != 0 ]
+if [ "$(id -u)" != 0 ]; then agent_setup "$T/a7.out"; check "a real run needs root" contains "$T/a7.out" "run this as root"; fi
+
+python3 -I - "$AGENT_DIR/files/managed-settings.json" <<'PY'; check "the policy keeps its locks" [ $? = 0 ]
+import json, sys
+p = json.load(open(sys.argv[1]))
+assert p["sandbox"]["enabled"] is True and p["sandbox"]["failIfUnavailable"] is True
+assert p["sandbox"]["allowUnsandboxedCommands"] is False
+assert p["sandbox"]["network"]["allowManagedDomainsOnly"] is True
+assert p["permissions"]["disableBypassPermissionsMode"] == p["permissions"]["disableAutoMode"] == "disable"
+assert p["disableClaudeAiConnectors"] is True
+PY
+
+python3 -I "$HERE/refresh_token_test.py" "$AGENT_DIR/files/refresh-agent-token" "$T/key.pem" > "$T/refresh.out" 2>&1
+check "token refresh against a stand-in for GitHub" [ $? = 0 ] || cat "$T/refresh.out"
+
+printf 'ghs_test\n' > "$T/token"
+helper() { printf '%s\n' "$@" "" | FK_AGENT_TOKEN_FILE="$T/token" "$AGENT_DIR/files/git-credential-ai-agent" get; }
+check "git gets the token for github.com" [ "$(helper protocol=https host=github.com)" = "username=x-access-token
+password=ghs_test" ]
+check "git gets no token for another host" [ -z "$(helper protocol=https host=example.com)" ]
+check "git gets no token over plain http" [ -z "$(helper protocol=http host=github.com)" ]
+# shellcheck disable=SC2016  # expanded by the script being written
+printf '#!/bin/sh\nprintf "%%s %%s" "$GH_TOKEN" "$*"\n' > "$T/show-gh"; chmod +x "$T/show-gh"
+check "gh runs with the token" [ "$(FK_AGENT_TOKEN_FILE="$T/token" FK_AGENT_GH="$T/show-gh" "$AGENT_DIR/files/gh" pr list)" = "ghs_test pr list" ]
+check "gh stops without a token" bash -c "! FK_AGENT_TOKEN_FILE='$T/none' FK_AGENT_GH='$T/show-gh' '$AGENT_DIR/files/gh' pr list 2>/dev/null"
+
 echo "lib.sh"
 # shellcheck source=/dev/null
 source "$BOOT/lib.sh"

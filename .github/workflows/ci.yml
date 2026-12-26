@@ -77,7 +77,7 @@ jobs:
           persist-credentials: false
 
       - name: shellcheck
-        run: shellcheck -x -P SCRIPTDIR bootstrap/*.sh bootstrap/tests/run-tests.sh bootstrap/tests/fakebin/gh
+        run: shellcheck -x -P SCRIPTDIR bootstrap/*.sh bootstrap/tests/run-tests.sh bootstrap/tests/fakebin/gh bootstrap/agent/*.sh bootstrap/agent/files/gh bootstrap/agent/files/git-credential-ai-agent bootstrap/agent/files/profile.sh
 
       - name: Bootstrap dry-run tests
         run: bash bootstrap/tests/run-tests.sh

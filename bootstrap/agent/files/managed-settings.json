@@ -1,0 +1,38 @@
+{
+  "disableClaudeAiConnectors": true,
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "disableAutoMode": "disable",
+    "deny": [
+      "Read(~/.claude/.credentials.json)",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr review *)",
+      "Bash(gh secret *)",
+      "Bash(claude setup-token*)",
+      "Bash(git push origin main*)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "enableWeakerNestedSandbox": false,
+    "enableWeakerNetworkIsolation": false,
+    "filesystem": {
+      "disabled": false,
+      "allowWrite": ["~/.nuget", "~/.local/share/NuGet", "~/.dotnet", "~/.npm"]
+    },
+    "credentials": { "preset": "standard" },
+    "network": {
+      "allowManagedDomainsOnly": true,
+      "allowAllUnixSockets": true,
+      "allowedDomains": [
+        "github.com",
+        "api.github.com",
+        "*.githubusercontent.com",
+        "api.nuget.org",
+        "registry.npmjs.org"
+      ]
+    }
+  }
+}

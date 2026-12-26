@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""Writes a short-lived GitHub App installation token that the agent user can read.
+
+Run as root by framework-kit-agent-token.service. The App's private key is read by root only; the token is
+limited to one repository and to the permissions in the configuration file, and expires after an hour.
+
+  refresh-agent-token              write the token
+  refresh-agent-token --identity   print the App's git author name and email instead
+"""
+import argparse, base64, json, os, pathlib, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+
+
+def b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def app_jwt(app_id, key):
+    now = int(time.time())
+    head = b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+    body = b64(json.dumps({"iat": now - 60, "exp": now + 540, "iss": str(app_id)}).encode())
+    signed = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key], input=f"{head}.{body}".encode(),
+                            capture_output=True)
+    if signed.returncode != 0:
+        sys.exit(f"cannot sign with {key}: {signed.stderr.decode().strip()}")
+    return f"{head}.{body}.{b64(signed.stdout)}"
+
+
+def call(api, path, credential, body=None):
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "framework-kit"}
+    if credential:
+        headers["Authorization"] = f"Bearer {credential}"
+    request = urllib.request.Request(api + path, headers=headers,
+                                     data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        try:
+            reason = json.load(error).get("message", "")
+        except ValueError:
+            reason = ""
+        sys.exit(f"GitHub answered {error.code} to {path}: {reason}")
+    except OSError as error:
+        sys.exit(f"cannot reach GitHub: {error}")
+
+
+def write_token(target, token):
+    """Replaces the file in one step, so a reader never sees half a token. The group comes from the service."""
+    temporary = target.with_name(target.name + ".new")
+    temporary.unlink(missing_ok=True)
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640), "w") as file:
+        file.write(token + "\n")
+    os.replace(temporary, target)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", default="/etc/framework-kit/agent.json")
+    parser.add_argument("--out", default="/run/framework-kit-agent/token")
+    parser.add_argument("--identity", action="store_true")
+    options = parser.parse_args()
+
+    config = json.loads(pathlib.Path(options.config).read_text())
+    api = config.get("api", "https://api.github.com")
+    jwt = app_jwt(config["app_id"], config["private_key"])
+
+    if options.identity:
+        name = call(api, "/app", jwt)["slug"] + "[bot]"
+        user = call(api, "/users/" + urllib.parse.quote(name), None)
+        print(name)
+        print(f"{user['id']}+{name}@users.noreply.github.com")
+        return
+
+    repo = config["repo"]
+    installation = call(api, f"/repos/{repo}/installation", jwt)["id"]
+    answer = call(api, f"/app/installations/{installation}/access_tokens", jwt,
+                  {"repositories": [repo.split("/")[1]], "permissions": config["permissions"]})
+    write_token(pathlib.Path(options.out), answer["token"])
+    print(f"token for {repo} written, valid until {answer['expires_at']}")
+
+
+main()
