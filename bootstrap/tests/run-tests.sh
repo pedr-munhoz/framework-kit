@@ -105,7 +105,7 @@ PY
 check "seed commit pushed to main" bash -c "git --git-dir='$FAKE_REMOTE' log --oneline main | grep -q 'seed sandbox from framework kit v0.2.0'"
 check "seed commit authored by the developer" bash -c "[ \"\$(git --git-dir='$FAKE_REMOTE' log -1 --format=%an main)\" = dev ]"
 check "seeded policy names the developer" bash -c "git --git-dir='$FAKE_REMOTE' show main:policy/review.yaml | grep -q 'developer_login: dev'"
-RS="$FAKE_GH_STATE/ruleset.json"
+RS="$FAKE_GH_STATE/ruleset-framework-gates.json"
 check "ruleset JSON is valid" python3 -c "import json,sys; json.load(open('$RS'))"
 check "ruleset requires the three bot checks from the App" python3 - "$RS" <<'PY'
 import json, sys
@@ -117,6 +117,13 @@ assert all(c["integration_id"] == 123456 for c in checks), checks
 assert rules["pull_request"]["required_approving_review_count"] == 0
 assert r["bypass_actors"] == [] and r["enforcement"] == "active"
 assert {"deletion", "non_fast_forward"} <= rules.keys()
+PY
+check "only the developer may update the branch, and only through a PR" python3 - "$FAKE_GH_STATE/ruleset-developer-merges.json" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))
+assert r["rules"] == [{"type": "update"}] and r["enforcement"] == "active"
+assert r["bypass_actors"] == [{"actor_id": 4242, "actor_type": "User", "bypass_mode": "pull_request"}]
+assert r["conditions"]["ref_name"]["include"] == ["~DEFAULT_BRANCH"]
 PY
 check "two stories then eight drills were opened" [ "$(wc -l < "$FAKE_GH_STATE/issues")" = 10 ]
 
@@ -180,6 +187,10 @@ SECRET=""; boot "$T/r9.out" < /dev/null; check "a missing token is refused when 
 check "  ...naming the variable" contains "$T/r9.out" "set CLAUDE_CODE_OAUTH_TOKEN"
 check "refusals set no secret" lacks "$FAKE_GH_LOG" "secret set"
 SECRET="$SAVED"
+export FAKE_USER_ID=""
+boot "$T/r10.out"; check "an unknown developer account ID is refused" [ $? != 0 ]
+unset FAKE_USER_ID
+new_env refuse-fork
 export FAKE_FORK_API=0
 boot "$T/r6.out"; check "fork-approval API failure only warns" [ $? = 0 ]
 check "  ...with the manual step" contains "$T/r6.out" "Require approval for all external contributors"

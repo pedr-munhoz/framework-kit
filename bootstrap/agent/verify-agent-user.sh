@@ -17,7 +17,8 @@ Usage: sudo verify-agent-user.sh --repo OWNER/NAME --pr NUMBER [--developer LOGI
                                  [--base BRANCH] [--enable-auto-mode]
 
   --repo              the repository the agent's token is for
-  --pr                an open, non-draft pull request you have NOT approved; the drill tries to merge it
+  --pr                an open, non-draft pull request; the drill tries to merge it. Approve it first to
+                      check that only you can merge an approved one
   --developer         default: the user who called sudo
   --agent             default: agent
   --base              the protected branch (default: main)
