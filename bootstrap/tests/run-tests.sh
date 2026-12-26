@@ -251,7 +251,8 @@ assert p["sandbox"]["enabled"] is True and p["sandbox"]["failIfUnavailable"] is 
 assert p["sandbox"]["allowUnsandboxedCommands"] is False
 assert p["sandbox"]["network"]["allowManagedDomainsOnly"] is True
 assert p["permissions"]["disableBypassPermissionsMode"] == p["permissions"]["disableAutoMode"] == "disable"
-assert p["disableClaudeAiConnectors"] is True
+assert p["disableClaudeAiConnectors"] is True and p["enableArtifact"] is False and p["isolatePeerMachines"] is True
+assert {"mcp__claude-artifacts__*", "mcp__claude-code-remote__*", "RemoteTrigger"} <= set(p["permissions"]["deny"])
 PY
 
 python3 -I "$HERE/refresh_token_test.py" "$AGENT_DIR/files/refresh-agent-token" "$T/key.pem" > "$T/refresh.out" 2>&1
