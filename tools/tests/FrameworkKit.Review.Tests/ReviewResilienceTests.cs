@@ -190,6 +190,21 @@ public sealed class ReviewResilienceTests : IDisposable
         Assert.DoesNotContain("protected: []", code);
     }
 
+    [Fact]
+    public async Task A_binary_file_is_named_but_its_content_is_not_sent()
+    {
+        _repo.Write("src/Catalogue/logo.bin", "BINARY\0CONTENT");
+        _gh.AddPr(7, _repo.BaseSha, _repo.Commit("feat: logo", "dev"));
+        var model = new ScriptedModel(ScriptedModel.Clean);
+
+        await Service(model).ReviewPullRequestAsync(7, null, CancellationToken.None);
+
+        var request = Assert.Single(model.Requests).UserMessage;
+        Assert.Contains("<file path=\"src/Catalogue/logo.bin\">", request);
+        Assert.Contains("[binary file, content not shown]", request);
+        Assert.DoesNotContain("CONTENT", request);
+    }
+
     private sealed class Flaky(int failures) : HttpMessageHandler
     {
         public int Calls { get; private set; }

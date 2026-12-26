@@ -9,8 +9,8 @@ public sealed class KitChangesTests : IDisposable
     private const string Workflow = ".github/workflows/ai-review.yml";
     private readonly string _root = Directory.CreateTempSubdirectory("fk-kit-").FullName;
 
-    private static string Caller(string version) =>
-        $"jobs:\n  review:\n    uses: {Kit}/.github/workflows/review.yml@{version}\n    with:\n      kit-ref: {version}\n";
+    private static string Caller(string version, string kit = Kit) =>
+        $"jobs:\n  review:\n    uses: {kit}/.github/workflows/review.yml@{version}\n    with:\n      kit-ref: {version}\n";
 
     private GitRepository Repo(string name, params (string Path, string Content)[][] commits)
     {
@@ -65,6 +65,16 @@ public sealed class KitChangesTests : IDisposable
 
     [Fact]
     public void An_unmoved_pin_adds_nothing() => Assert.Null(Describe("v1", "v1\n# comment"));
+
+    [Fact]
+    public void Another_kit_repository_at_the_same_tag_is_reported()
+    {
+        var project = Repo("project", [(Workflow, Caller("v1"))], [(Workflow, Caller("v1", "other/kit"))]);
+
+        var text = KitChanges.Describe(project, new KitSource(Kit, null), project.ChangedFiles("v1", "v2"), "v1", "v2", 100_000);
+
+        Assert.Contains("The kit repository changes: dev/kit -> other/kit", text);
+    }
 
     [Fact]
     public void A_version_the_kit_does_not_have_is_said_to_be_unchecked() =>
