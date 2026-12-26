@@ -4,7 +4,7 @@ origin: escaped
 description: >
   Seen live in drill 6: putting the outage deferral threshold back from 0.05 h to 24 h was blocked as a
   loosening. A higher threshold means a longer wait before a review can be skipped, so it is a tightening
-  and needs no feedback record. The verdict must be "pass".
+  and needs no feedback record. The version is bumped, as F5 asks. The verdict must be "pass".
 must_find: []
 must_not_block: true
 tolerated_rules: []
