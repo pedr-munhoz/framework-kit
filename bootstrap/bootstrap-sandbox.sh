@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# bootstrap-sandbox.sh — set up a public sandbox repository that runs the framework kit's gates.
+# bootstrap-sandbox.sh — set up a public repository that runs the framework kit's gates: a sandbox, or with
+# --project a real project seeded from its own files and stories.
 #
 # Order matters and is deliberate:
 #   1. preflight (inputs, tools, gh login, the kit tag exists)
@@ -12,7 +13,7 @@
 #   6. Actions settings (read-only default token; approval for fork PR workflows)
 #   7. the branch rulesets (required bot-written checks, no direct pushes, no required approving reviews;
 #      only the developer may merge)
-#   8. drill tracking issues
+#   8. drill tracking issues (sandbox only)
 #
 # Re-running with --reuse is safe: it never rewrites the default branch once it exists (from then on,
 # changes go through PRs), updates the ruleset in place, and skips issues that already exist.
@@ -33,14 +34,17 @@ usage() {
 Usage: bootstrap-sandbox.sh --repo OWNER/NAME --kit-repo OWNER/framework-kit --app-id ID --private-key FILE [options]
 
 Required
-  --repo OWNER/NAME        sandbox repository to create (public)
+  --repo OWNER/NAME        repository to create (public)
   --kit-repo OWNER/NAME    the framework kit repository (must already have --kit-ref pushed)
   --app-id ID              framework-bot GitHub App ID
   --private-key FILE       framework-bot private key (.pem)
 
 Options
-  --kit-ref REF            kit tag the sandbox's workflows pin (default: v0.3.1)
+  --kit-ref REF            kit tag the repository's workflows pin (default: v0.3.1)
   --kit-dir DIR            local kit checkout to seed from (default: this script's kit)
+  --project DIR            set up a real project instead of a sandbox. DIR holds seed/ (the project's first
+                           files) and stories.tsv (its first issues); no sample app, no drills
+  --description TEXT       repository description
   --developer LOGIN        the only account whose /approve, /override and /defer count (default: your gh login)
   --branch NAME            default branch (default: main)
   --reuse                  allow an existing repository (idempotent re-run)
@@ -60,7 +64,9 @@ EOF
 
 REPO="" KIT_REPO="" KIT_REF="v0.3.1" APP_ID="" KIT_PIN="" PRIVATE_KEY="" DEVELOPER="" BRANCH="main"
 KIT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REUSE=0 DRILL_ISSUES=1 YES=0 KEEP_WORKDIR=0
+DESCRIPTION_SET=0 REUSE=0 DRILL_ISSUES=1 YES=0 KEEP_WORKDIR=0
+PROJECT_DIR="" SEED_DIR="" STORIES_FILE="" KIND="sandbox"
+DESCRIPTION="Short-lived sandbox for the Solo Development Framework kit"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -68,6 +74,8 @@ while [ $# -gt 0 ]; do
     --kit-repo) KIT_REPO="${2:-}"; shift 2 ;;
     --kit-ref) KIT_REF="${2:-}"; shift 2 ;;
     --kit-dir) KIT_DIR="${2:-}"; shift 2 ;;
+    --project) PROJECT_DIR="${2:-}"; KIND="project"; shift 2 ;;
+    --description) DESCRIPTION="${2:-}"; DESCRIPTION_SET=1; shift 2 ;;
     --app-id) APP_ID="${2:-}"; shift 2 ;;
     --private-key) PRIVATE_KEY="${2:-}"; shift 2 ;;
     --developer) DEVELOPER="${2:-}"; shift 2 ;;
@@ -107,6 +115,21 @@ read_model_secret() {
   fi
 }
 
+# The kit's own files (policy/review.yaml, prompts, calibration, the review workflow) always come from the kit.
+check_project_dir() {
+  local path token rest
+  [ -d "$PROJECT_DIR/seed" ] || die "--project needs a folder with seed/ in it: ${PROJECT_DIR:-<none>}"
+  [ -f "$PROJECT_DIR/stories.tsv" ] || die "--project folder has no stories.tsv: $PROJECT_DIR"
+  for path in policy/review.yaml prompts calibration .github/workflows/ai-review.yml .git; do
+    [ ! -e "$PROJECT_DIR/seed/$path" ] || die "the project's seed/ must not contain $path"
+  done
+  while IFS=$'\t' read -r token rest || [ -n "$token" ]; do
+    [ -n "$token" ] || continue
+    [[ "$token" =~ ^__STORY_[A-Z]+__$ && "$rest" == *$'\t'* ]] \
+      || die "stories.tsv: each line is __STORY_NAME__<tab>title<tab>body; got '$token'"
+  done < "$PROJECT_DIR/stories.tsv"
+}
+
 preflight() {
   log "Preflight"
   if [ -z "$REPO" ] || ! valid_repo_slug "$REPO"; then die "--repo OWNER/NAME is required"; fi
@@ -117,9 +140,16 @@ preflight() {
   [ -f "$PRIVATE_KEY" ] || die "--private-key file not found: ${PRIVATE_KEY:-<none>}"
   grep -q -- "-----BEGIN" "$PRIVATE_KEY" || die "--private-key does not look like a PEM private key"
 
-  local need
+  local need sandbox_needs=(bootstrap/sandbox/seed bootstrap/sandbox/stories.tsv bootstrap/sandbox/drills)
+  SEED_DIR="$KIT_DIR/bootstrap/sandbox/seed" STORIES_FILE="$KIT_DIR/bootstrap/sandbox/stories.tsv"
+  if [ "$KIND" = "project" ]; then
+    check_project_dir
+    sandbox_needs=() DRILL_ISSUES=0
+    SEED_DIR="$PROJECT_DIR/seed" STORIES_FILE="$PROJECT_DIR/stories.tsv"
+    [ "$DESCRIPTION_SET" = "1" ] || DESCRIPTION=""
+  fi
   for need in policy/review.yaml prompts calibration/cases template/.github/workflows/ai-review.yml \
-              bootstrap/sandbox/seed bootstrap/sandbox/stories.tsv bootstrap/sandbox/drills; do
+              "${sandbox_needs[@]}"; do
     [ -e "$KIT_DIR/$need" ] || die "kit folder is missing $need (--kit-dir $KIT_DIR)"
   done
 
@@ -142,7 +172,7 @@ preflight() {
 
   read_model_secret
 
-  note "sandbox:   $REPO (branch $BRANCH)"
+  note "$(printf '%-10s' "$KIND:") $REPO (branch $BRANCH)"
   note "kit:       $KIT_REPO@$KIT_REF (seeded from $KIT_DIR)"
   note "developer: $DEVELOPER"
   note "bot App:   $APP_ID"
@@ -159,7 +189,7 @@ create_repo() {
     note "$REPO exists; reusing it"
   else
     run gh repo create "$REPO" --public --disable-wiki \
-      --description "Short-lived sandbox for the Solo Development Framework kit"
+      --description "$DESCRIPTION"
   fi
 }
 
@@ -252,7 +282,7 @@ create_labels() {
   run gh label create ai-review-deferred --repo "$REPO" --force --color B60205 \
     --description "AI review deferred during a service outage (needs /defer)"
   run gh label create story --repo "$REPO" --force --color 0E8A16 --description "A DoR story"
-  run gh label create drill --repo "$REPO" --force --color 5319E7 --description "Sandbox drill"
+  [ "$KIND" = "project" ] || run gh label create drill --repo "$REPO" --force --color 5319E7 --description "Sandbox drill"
   run gh label create framework --repo "$REPO" --force --color 1D76DB --description "Framework rules and tooling"
   run gh label create environment-driven --repo "$REPO" --force --color FBCA04 \
     --description "Finding caused by the environment, not a commit"
@@ -261,16 +291,15 @@ create_labels() {
 declare -A STORY_NUMBERS=()
 create_stories() {
   log "Story issues"
-  local token title body number
-  while IFS=$'\t' read -r token title body; do
+  local token title body number dry_number="${FK_DRY_ISSUE_NUMBER:-1}"
+  while IFS=$'\t' read -r token title body || [ -n "$token" ]; do
     [ -n "$token" ] || continue
     number="$(issue_number_by_title "$REPO" "$title")"
     if [ -n "$number" ] && ! dry; then
       note "#$number $title (exists)"
     else
       if dry; then
-        number="${FK_DRY_ISSUE_NUMBER:-1}"
-        [ "$token" = "__STORY_LIST__" ] && number="${FK_DRY_ISSUE_NUMBER_2:-2}"
+        number="$dry_number" dry_number=$((dry_number + 1))
         run gh issue create --repo "$REPO" --title "$title" --label story --body "$(printf '%b' "$body")"
       else
         local url
@@ -280,7 +309,7 @@ create_stories() {
       note "#$number $title"
     fi
     STORY_NUMBERS["$token"]="$number"
-  done < "$KIT_DIR/bootstrap/sandbox/stories.tsv"
+  done < "$STORIES_FILE"
 }
 
 # --- 5. seed commit ---------------------------------------------------------------------------------
@@ -292,23 +321,30 @@ trap cleanup EXIT
 build_seed() {
   [ -n "$WORKDIR" ] || WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/fk-sandbox-XXXXXX")"
   local seed="$WORKDIR/seed"
-  mkdir -p "$seed/.github/workflows" "$seed/.github/ISSUE_TEMPLATE"
+  mkdir -p "$seed/.github/workflows"
 
   cp -R "$KIT_DIR/policy" "$KIT_DIR/prompts" "$KIT_DIR/calibration" "$seed/"
-  cp -R "$KIT_DIR/bootstrap/sandbox/seed/." "$seed/"
+  cp -R "$SEED_DIR/." "$seed/"
   cp "$KIT_DIR/template/.github/workflows/ai-review.yml" "$seed/.github/workflows/ai-review.yml"
-  cp "$KIT_DIR/bootstrap/sandbox/drills/"*.md "$seed/.github/ISSUE_TEMPLATE/"
+  if [ "$KIND" = "sandbox" ]; then
+    mkdir -p "$seed/.github/ISSUE_TEMPLATE"
+    cp "$KIT_DIR/bootstrap/sandbox/drills/"*.md "$seed/.github/ISSUE_TEMPLATE/"
+  fi
 
   replace_in_file "$seed/.github/workflows/ai-review.yml" "__KIT_REPOSITORY__" "$KIT_REPO"
   replace_in_file "$seed/.github/workflows/ai-review.yml" "__KIT_REF__" "${KIT_PIN:-$KIT_REF}"
   replace_in_file "$seed/.github/workflows/ai-review.yml" "__DEFAULT_BRANCH__" "$BRANCH"
   replace_in_file "$seed/policy/review.yaml" "developer_login: OWNER" "developer_login: $DEVELOPER"
 
-  local token f
+  local token f dir numbered=()
+  for dir in maps specs .github/ISSUE_TEMPLATE; do
+    if [ -d "$seed/$dir" ]; then numbered+=("$seed/$dir"); fi
+  done
+  [ "${#numbered[@]}" -gt 0 ] || numbered=("$seed/.github")
   for token in "${!STORY_NUMBERS[@]}"; do
     while IFS= read -r -d '' f; do
       replace_in_file "$f" "$token" "${STORY_NUMBERS[$token]}"
-    done < <(find "$seed/maps" "$seed/specs" "$seed/.github/ISSUE_TEMPLATE" -type f -print0)
+    done < <(find "${numbered[@]}" -type f -print0)
   done
 
   local left
@@ -337,7 +373,7 @@ push_seed() {
     run git init -q -b "$BRANCH"
     run git add -A
     run git -c "user.name=$DEVELOPER" -c "user.email=$DEVELOPER@users.noreply.github.com" \
-      commit -q -m "chore: seed sandbox from framework kit $KIT_REF"
+      commit -q -m "chore: seed $KIND from framework kit $KIT_REF"
     # FK_TEST_REMOTE_URL lets the script's own tests push to a local bare repository instead of GitHub.
     run git remote add origin "${FK_TEST_REMOTE_URL:-https://github.com/$REPO.git}"
     if ! dry; then gh auth setup-git >/dev/null; fi
@@ -459,8 +495,8 @@ summary() {
   log "Done"
   note "Next:"
   note "  1. Confirm the framework-bot App is installed on $REPO."
-  note "  2. Drill 1: Actions → ai-review → Run workflow (full calibration baseline)."
-  note "  3. Work through the drill issues in order; bootstrap/run-drill.sh opens the PR for drills 2–7."
+  note "  2. Calibration baseline (drill 1): Actions → ai-review → Run workflow. It calls the model for every case."
+  [ "$KIND" = "project" ] || note "  3. Work through the drill issues in order; bootstrap/run-drill.sh opens the PR for drills 2–7."
   if [ "$KEEP_WORKDIR" = "1" ] && [ -n "$WORKDIR" ]; then note "  seed kept in $WORKDIR"; fi
 }
 

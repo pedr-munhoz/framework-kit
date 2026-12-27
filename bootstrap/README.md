@@ -1,6 +1,6 @@
 # Bootstrap
 
-Scripts that set up repositories to run the kit's gates. Today: the **sandbox** used to run the kit against live GitHub and the live model before the real project. The same steps become the project bootstrap afterwards.
+Scripts that set up repositories to run the kit's gates. `bootstrap-sandbox.sh` sets up a **sandbox**, used to run the kit against live GitHub and the live model, or a **real project** (`--project`).
 
 ## Before you run it (manual, needs your accounts)
 
@@ -28,7 +28,23 @@ It prompts for the credential with input hidden, or reads it from `CLAUDE_CODE_O
 
 Try it first with `--dry-run`: it prints every command, needs no login, and with `--keep-workdir` leaves the prepared seed for inspection.
 
-What it does, in this order:
+### A real project
+
+```bash
+bootstrap/bootstrap-sandbox.sh --project ~/my-project-setup --description "What it is" \
+  --repo you/my-project --kit-repo you/framework-kit \
+  --app-id 123456 --private-key ~/path/to/framework-bot.private-key.pem
+```
+
+`--project` takes a folder, kept outside the kit, with:
+
+- `seed/`: the project's first files, such as its README, `maps/` and `policy/protected-paths.yaml`. The kit adds its own `policy/review.yaml`, `prompts/`, `calibration/` and `ai-review.yml`, so the folder must not contain them.
+- `stories.tsv`: its first issues, one per line, as `__STORY_NAME__`, title and body separated by tabs (`\n` in the body is a line break). The same token in `maps/` or `specs/` becomes the issue's number.
+
+It opens no drills. Every file in `seed/` is published, so check the folder first with `--dry-run --keep-workdir`.
+
+### What it does, in this order
+
 
 | Step | Why this order |
 |---|---|
@@ -37,13 +53,13 @@ What it does, in this order:
 | Environment `fk-review`, usable only by the default branch | Holds the secrets |
 | Environment secrets (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and `FRAMEWORK_BOT_PRIVATE_KEY`) and variable `FRAMEWORK_BOT_APP_ID`; repository secrets of those names are removed | Before the first push, so the first workflow run can authenticate. Secrets go on stdin only and are never printed |
 | Actions policy `framework-review` | Public repositories block `pull_request_target` without it. It lists every event `ai-review.yml` uses: add any new trigger to both |
-| Labels and the two story issues | Their numbers are written into the seed's specs (`# Traceability: #N`) and maps |
-| Pause: install the framework-bot App on the sandbox | The App installation cannot be scripted; `--yes` skips the pause |
+| Labels and the story issues | Their numbers are written into the seed's specs (`# Traceability: #N`) and maps |
+| Pause: install the framework-bot App on the repository | The App installation cannot be scripted; `--yes` skips the pause |
 | Seed commit pushed straight to the default branch | Before protection: reviews read policy and prompts from the default branch, so it must contain them |
 | Actions settings: read-only default token; approval required for all fork PR workflows | If the fork-approval API call fails, the script prints the manual step |
 | Ruleset `framework-gates` | Requires the bot-written checks `ai-review`, `developer-approval`, `review-calibration` (source: the App); blocks deletion and force pushes; requires PRs, merged by merge commit or squash (no rebase merges); **no** required approving reviews; no bypass actors |
 | Ruleset `developer-merges` | Only the developer's account can update the default branch, and only through a PR, so the agent cannot merge even an approved one. Your merge button reads **Bypass rules and merge**: the bypass covers this ruleset only, never the required checks |
-| Drill tracking issues | One per drill, labelled `drill` |
+| Drill tracking issues (sandbox only) | One per drill, labelled `drill` |
 
 Re-running with `--reuse` is safe: it never rewrites the default branch once it exists, updates the rulesets and the policy in place and skips issues that already exist.
 
