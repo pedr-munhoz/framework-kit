@@ -39,6 +39,17 @@ This covered `pull_request_target` with the `fk-review` environment and the Acti
 
 Found: the bot token step warns that its `app-id` input is deprecated (#45).
 
+## Live run on the v0.3.1 candidate
+
+Run on 2026-12-27 on `framework-sandbox-3`, with the kit at `main` (`08754e2`, version 0.3.1). The harness source is the
+same as in v0.3.0, so the drills were not repeated.
+
+| Check | Outcome |
+|---|---|
+| Moving the kit pin from v0.3.0 ([#15](https://github.com/pedr-munhoz/framework-sandbox-3/pull/15)) | Reviewed on v0.3.0: passed, with F7 reported as advisory |
+| Push to the default branch, first run on v0.3.1 ([run](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/52061319532)) | Succeeded. The bot token step worked with `client-id`, without the deprecation warning. Nothing to review, no model call |
+| Pull request on v0.3.1 ([#16](https://github.com/pedr-munhoz/framework-sandbox-3/pull/16), [run](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/52061499522)) | The token step worked in the calibration and review workflows, and the bot published all three checks. No calibration cases were in scope |
+
 ## Changes to the kit
 
 | Found | Change | Release |
@@ -56,8 +67,7 @@ Found: the bot token step warns that its `app-id` input is deprecated (#45).
 
 ## Not yet exercised on a live repository
 
-- The weekly schedule on v0.3.0.
-- The bot token step with `client-id` (new in v0.3.1).
+- The weekly schedule.
 - The rulesets as the v0.3.1 bootstrap creates them: `developer-merges`, and no rebase merges.
 - A full calibration with all 27 cases.
 - A scheduled run retrying a review that is waiting on the service.
