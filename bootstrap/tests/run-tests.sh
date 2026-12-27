@@ -166,6 +166,39 @@ check "api kit: the API key reaches GitHub on stdin, exactly" [ "$(cat "$FAKE_GH
 check "api kit: no subscription token is uploaded" [ ! -e "$FAKE_GH_STATE/secret-token" ]
 check "api kit: the API key never appears in a gh argument or the output" bash -c "! grep -qF -- '$API_KEY' '$FAKE_GH_LOG' '$T/api.out'"
 
+echo "bootstrap-sandbox: --project"
+PROJ="$T/project"; mkdir -p "$PROJ/seed/maps" "$PROJ/seed/policy"
+printf '# My project\n' > "$PROJ/seed/README.md"
+printf 'Story: #__STORY_ONE__\n' > "$PROJ/seed/maps/one.md"
+printf 'Story: #__STORY_TWO__\n' > "$PROJ/seed/maps/two.md"
+printf 'version: 1\nprotected: []\n' > "$PROJ/seed/policy/protected-paths.yaml"
+# No newline at the end: the last story must not be lost.
+printf '__STORY_ONE__\tFirst story\tBody one\\nline two\n__STORY_TWO__\tSecond story\tBody two' > "$PROJ/stories.tsv"
+new_env project-dry
+boot "$T/pdry.out" --project "$PROJ" --dry-run; code=$?
+check "project dry run succeeds" [ "$code" = 0 ] || cat "$T/pdry.out"
+check "project dry run makes no gh calls" [ ! -s "$FAKE_GH_LOG" ]
+new_env project
+boot "$T/proj.out" --project "$PROJ" --description "A real project"; code=$?
+check "project run succeeds" [ "$code" = 0 ] || cat "$T/proj.out"
+check "project: only its own stories are opened" [ "$(cut -f2 "$FAKE_GH_STATE/issues" | paste -sd,)" = "First story,Second story" ]
+check "project: the description is its own" contains "$FAKE_GH_LOG" "--description A real project"
+check "project: no drill label" lacks "$FAKE_GH_LOG" "label create drill"
+check "project: story numbers in maps" [ "$(git --git-dir="$FAKE_REMOTE" show main:maps/two.md)" = "Story: #2" ]
+git --git-dir="$FAKE_REMOTE" ls-tree -r --name-only main > "$T/proj.files"
+check "project: no sample app, sandbox map or drill" bash -c "! grep -E '^src/|^maps/(add|list)-|ISSUE_TEMPLATE' '$T/proj.files'"
+check "project: has the kit's policy, prompts, cases and workflow" bash -c "for f in policy/review.yaml prompts/code-review.md calibration/cases/CODE-010/case.yaml .github/workflows/ai-review.yml; do grep -qx \"\$f\" '$T/proj.files' || exit 1; done"
+check "project: both rulesets are created" bash -c "[ -e '$FAKE_GH_STATE/ruleset-framework-gates.json' ] && [ -e '$FAKE_GH_STATE/ruleset-developer-merges.json' ]"
+new_env project-refuse
+boot "$T/p1.out" --project "$T/none"; check "a missing project folder is refused" [ $? != 0 ]
+mkdir -p "$PROJ/seed/prompts"
+boot "$T/p2.out" --project "$PROJ"; check "a seed that replaces kit files is refused" [ $? != 0 ]
+check "  ...and names the path" contains "$T/p2.out" "must not contain prompts"
+rmdir "$PROJ/seed/prompts"
+printf 'First story\tBody\n' > "$PROJ/stories.tsv"
+boot "$T/p3.out" --project "$PROJ"; check "a malformed stories.tsv is refused" [ $? != 0 ]
+check "refusals change nothing" bash -c "! grep -qE '^(repo create|secret|issue)' '$FAKE_GH_LOG'"
+
 echo "bootstrap-sandbox: refusals"
 new_env refuse
 export FAKE_REPO_EXISTS=1
