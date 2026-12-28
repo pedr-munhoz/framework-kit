@@ -68,7 +68,6 @@ same as in v0.3.0, so the drills were not repeated.
 ## Not yet exercised on a live repository
 
 - The weekly schedule.
-- The rulesets as the v0.3.1 bootstrap creates them: `developer-merges`, and no rebase merges.
 - A full calibration with all 27 cases.
 - A scheduled run retrying a review that is waiting on the service.
 - The policy update on a bootstrap re-run.
