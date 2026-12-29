@@ -9,8 +9,9 @@ namespace FrameworkKit.Review.Pr;
 
 /// <summary>
 /// Assembles one prompt's <see cref="ReviewInput"/> for a real PR, following the input table in the
-/// AI-review design doc. All repository content is read from git objects at the PR's head (or base)
-/// commit, never from the working tree, so local edits or untracked files cannot leak into a review.
+/// AI-review design doc. All repository content is read from git objects, never from the working tree, so
+/// local edits or untracked files cannot leak into a review. "Before" is the commit the PR branched from,
+/// as in the diff: the base branch may have moved on since, and those changes are not the PR's.
 /// </summary>
 public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy policy, KitSource? kit = null)
 {
@@ -18,6 +19,7 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
     {
         var sections = new List<Section> { Section.OfText("pr_metadata", Metadata(pr)) };
         var entry = policy.Prompts[promptKey];
+        var before = git.MergeBase(pr.BaseSha, pr.HeadSha);
 
         switch (promptKey)
         {
@@ -25,7 +27,7 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
                 AddStory(sections, pr);
                 AddExampleMap(sections, pr);
                 AddExistingSpecs(sections, pr, files);
-                AddGatePolicy(sections, entry.ContextPolicy, pr, files);
+                AddGatePolicy(sections, entry.ContextPolicy, pr, before, files);
                 break;
 
             case "framework":
@@ -33,7 +35,7 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
                 AddFeedbackRecords(sections, pr);
                 if (calibrationReport is not null)
                     sections.Add(Section.OfText("calibration_results", calibrationReport));
-                if (kit is not null && KitChanges.Describe(git, kit, files, pr.BaseSha, pr.HeadSha, policy.MaxInputChars / 2) is { } changes)
+                if (kit is not null && KitChanges.Describe(git, kit, files, before, pr.HeadSha, policy.MaxInputChars / 2) is { } changes)
                     sections.Add(Section.OfText("kit_changes", changes));
                 break;
 
@@ -41,13 +43,13 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
                 AddStory(sections, pr);
                 AddSpecs(sections, pr);
                 sections.Add(Section.OfText("commits", Commits(pr)));
-                AddGatePolicy(sections, entry.ContextPolicy, pr, files);
+                AddGatePolicy(sections, entry.ContextPolicy, pr, before, files);
                 break;
         }
 
         var diffPaths = files.SelectMany(f => new[] { f.Path, f.OldPath });
         sections.Add(Section.OfText("diff", git.Diff(pr.BaseSha, pr.HeadSha, diffPaths)));
-        sections.Add(Section.OfDocuments("changed_files", ChangedFiles(files, pr, beforeAndAfter: promptKey == "framework")));
+        sections.Add(Section.OfDocuments("changed_files", ChangedFiles(files, pr, promptKey == "framework" ? before : null)));
 
         var byTag = sections.ToDictionary(s => s.Tag);
         return new ReviewInput(SectionTags.Order.Where(byTag.ContainsKey).Select(t => byTag[t]).ToList());
@@ -141,16 +143,17 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
     }
 
     /// <summary>
-    /// The policy a change is judged against. The protected paths come from the base, so a change cannot take
-    /// a path off the list it is checked against; a registry the change edits is shown as it was and as it is.
+    /// The policy a change is judged against. The protected paths come from the tip of the base branch, so a
+    /// change cannot take a path off the list it is checked against, and a path added since it branched counts;
+    /// a registry the change edits is shown as it was and as it is.
     /// </summary>
-    private void AddGatePolicy(List<Section> sections, IEnumerable<string> paths, PrContext pr, IReadOnlyList<ChangedFile> changed)
+    private void AddGatePolicy(List<Section> sections, IEnumerable<string> paths, PrContext pr, string beforeRev, IReadOnlyList<ChangedFile> changed)
     {
         var changedPaths = changed.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         var docs = new List<InputDocument>();
         foreach (var path in paths.Where(p => !changedPaths.Contains(p)))
         {
-            var before = git.Show(pr.BaseSha, path);
+            var before = git.Show(path == ProtectedPaths ? pr.BaseSha : beforeRev, path);
             var after = path == ProtectedPaths ? before : git.Show(pr.HeadSha, path);
             if (before == after)
             {
@@ -189,14 +192,14 @@ public sealed partial class PrInputBuilder(GitRepository git, ReviewPolicy polic
         sections.Add(Section.OfDocuments("feedback_records", docs));
     }
 
-    private List<InputDocument> ChangedFiles(IReadOnlyList<ChangedFile> files, PrContext pr, bool beforeAndAfter)
+    private List<InputDocument> ChangedFiles(IReadOnlyList<ChangedFile> files, PrContext pr, string? beforeRev)
     {
         var docs = new List<InputDocument>();
         foreach (var f in files)
         {
-            if (beforeAndAfter)
+            if (beforeRev is not null)
             {
-                var before = f.Kind == ChangeKind.Added ? null : TextAt(pr.BaseSha, f.OldPath);
+                var before = f.Kind == ChangeKind.Added ? null : TextAt(beforeRev, f.OldPath);
                 var after = f.Kind == ChangeKind.Deleted ? null : TextAt(pr.HeadSha, f.Path);
                 docs.Add(new InputDocument(f.OldPath, before is null ? "[DOES NOT EXIST BEFORE THIS PR]" : Shorten(before, f, pr, newSide: false), "before"));
                 docs.Add(new InputDocument(f.Path, after is null ? "[DELETED BY THIS PR]" : Shorten(after, f, pr, newSide: true), "after"));
