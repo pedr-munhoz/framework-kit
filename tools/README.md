@@ -102,7 +102,8 @@ Rules the job enforces:
 ## Known limits
 
 - **Harness upgrades** cannot be compared live (both checkouts run with the same harness). Compare a new kit tag against the last weekly report with `--compare-to`. Cache keys include the harness version, so old results are never reused across versions.
-- **Spend caps** in `review.yaml` are reported (token totals) but not yet enforced across runs; enforcement needs persisted monthly totals.
+- **Spending** is reported (token totals per run) but not capped. Set a limit at the provider, as the comment in `review.yaml` says.
+- **The hourly retry is not hourly in practice.** GitHub starts scheduled runs late and skips some: on `framework-sandbox-3` they were 4 to 7.5 hours apart. A review that waited on an outage can stay waiting that long after the service returns; reopening the pull request or editing its description runs the review at once.
 - The workflows build `fk` from the kit source at the pinned tag. Publishing it as a packaged tool is optional later.
 - The broken-trunk protocol (automatic revert) is not part of this kit yet: Layer 4 tooling must treat a failing `ai-review-post-merge` check as a commit-deterministic failure.
 
