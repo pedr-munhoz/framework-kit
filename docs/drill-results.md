@@ -50,6 +50,18 @@ same as in v0.3.0, so the drills were not repeated.
 | Push to the default branch, first run on v0.3.1 ([run](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/52061319532)) | Succeeded. The bot token step worked with `client-id`, without the deprecation warning. Nothing to review, no model call |
 | Pull request on v0.3.1 ([#16](https://github.com/pedr-munhoz/framework-sandbox-3/pull/16), [run](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/52061499522)) | The token step worked in the calibration and review workflows, and the bot published all three checks. No calibration cases were in scope |
 
+## First weekly calibration, on v0.3.1
+
+Run by the schedule on 2026-12-28, with `claude-sonnet-5-6` as the review model. The runs were due at 06:17 GMT-3
+and started at 16:59, over 10 hours late.
+
+| Repository | Outcome |
+|---|---|
+| `framework-sandbox-3` ([run](https://github.com/pedr-munhoz/framework-sandbox-3/actions/runs/52374081107)) | 10 cases, 3 runs each, compared with the previous report: no regression. CODE-010 and FW-007 went from unstable to passing. 149,425 tokens in, 37,038 out |
+| `football-playcalling-rpg` ([run](https://github.com/pedr-munhoz/football-playcalling-rpg/actions/runs/52374039044)) | First full calibration, which starts the baseline: 27 cases, 3 runs each. 26 passed, and CODE-011 was unstable (2 of 3, one unexpected C3 finding). 422,304 tokens in, 88,229 out |
+
+No run has found a regression yet, so reporting drift from the schedule is still unproven.
+
 ## Changes to the kit
 
 | Found | Change | Release |
@@ -67,8 +79,7 @@ same as in v0.3.0, so the drills were not repeated.
 
 ## Not yet exercised on a live repository
 
-- The weekly schedule.
-- A full calibration with all 27 cases.
+- A weekly run that finds drift and reports it.
 - A scheduled run retrying a review that is waiting on the service.
 - The policy update on a bootstrap re-run.
 - Reusing calibration results after a description edit.
