@@ -83,7 +83,7 @@ jobs:
           private-key: ${{ secrets.FRAMEWORK_BOT_PRIVATE_KEY }}
 
       - name: Check out the repository (data only)
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: repo
           fetch-depth: 0
@@ -94,7 +94,7 @@ jobs:
         run: git fetch --no-tags --quiet origin '+refs/pull/*/head:refs/remotes/origin/pr/*'
 
       - name: Check out the framework kit tools at the pinned tag
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.kit-repository }}
           ref: ${{ inputs.kit-ref }}
