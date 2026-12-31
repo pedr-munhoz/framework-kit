@@ -102,7 +102,7 @@ jobs:
             -f name=review-calibration -f head_sha="$HEAD_SHA" -f status=in_progress > /dev/null
 
       - name: Check out candidate (PR head, or default branch for drift)
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: candidate
           ref: ${{ inputs.mode == 'pr' && github.event.pull_request.head.sha || github.sha }}
@@ -110,14 +110,14 @@ jobs:
 
       - name: Check out current (tip of the default branch)
         if: inputs.mode == 'pr'
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: current
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Check out the framework kit tools at the pinned tag
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.kit-repository }}
           ref: ${{ inputs.kit-ref }}
